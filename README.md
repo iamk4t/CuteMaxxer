@@ -1,8 +1,18 @@
+# LocalMaxxer with External Models
+
+This community fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer) lets you use your existing **OpenAI-compatible model server** in LocalMaxxer’s chat and MaxxBot interface. Keep your own launcher and inference settings: add your endpoints, pick a model in the app, and see which servers are online.
+
+**Preview:** Streaming text chat and text-only MaxxBots work with external servers. External tool calls, PC actions, vision, and video aren’t supported yet. Local servers can stay on your machine; hosted servers receive the messages you send them.
+
+**[Configure an external model](#external-models-fork-preview)** · **[Build this fork](#build-from-source)** · **[Original LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)**
+
+---
+
 <p align="center">
   <img src="assets/hero.webp" width="100%" alt="LocalMaxxer starting up, then Qwen 4 checking a folder, finding out why a game server drops players, fixing it, testing it with 10,000 players and summing it up">
 </p>
 
-<h1 align="center">LocalMaxxer: Qwen 4 At 100 tok/s And DeepSeek V4.1 At 30 tok/s On An 8 GB GPU</h1>
+<h2 align="center">Upstream LocalMaxxer</h2>
 
 <p align="center">
   <img src="assets/icons/qwen.svg" height="20" alt="Qwen"> <b>Qwen 4 at 100 tok/s</b> &nbsp;&nbsp; <img src="assets/icons/deepseek.svg" height="20" alt="DeepSeek"> <b>DeepSeek V4.1 Flash at 30 tok/s</b><br>
@@ -25,6 +35,8 @@
 </p>
 
 ## Install
+
+The installers and terminal commands below are for **upstream LocalMaxxer**. To try the external-model preview, [build this fork from source](#build-from-source).
 
 ### Ready Installers
 
@@ -663,13 +675,20 @@ External models receive the text submitted to them, including the relevant conve
 
 ## Build From Source
 
+Clone the fork and check out the preview branch:
+
+```sh
+git clone --branch external-models https://github.com/iamk4t/LocalMaxxer.git
+cd LocalMaxxer
+```
+
 <table>
 <tr><th width="170" align="left">Operating&nbsp;system</th><th width="720" align="left">How to build it</th></tr>
-<tr><td><img src="assets/icons/windows.svg" height="16" alt="">&nbsp;<b>Windows</b></td><td>1. Install <a href="https://rustup.rs">Rust</a>, <a href="https://nodejs.org">Node.js</a> and the <a href="https://vulkan.lunarg.com/sdk/home#windows">Vulkan SDK</a>.<br>2. <a href="https://github.com/LocalMaxxer/LocalMaxxer/archive/refs/heads/main.zip">Download the source</a>, unpack it and open PowerShell in that folder.<br>3. Run <code>powershell -ep bypass -file scripts\package-windows.ps1</code></td></tr>
-<tr><td><img src="assets/icons/linux.svg" height="16" alt="">&nbsp;<b>Linux</b></td><td>Run <code>curl -fsSL https://github.com/LocalMaxxer/LocalMaxxer/raw/main/install.sh | LMX_FROM_SOURCE=1 sh</code></td></tr>
+<tr><td><img src="assets/icons/windows.svg" height="16" alt="">&nbsp;<b>Windows</b></td><td>Install <a href="https://rustup.rs">Rust</a>, <a href="https://nodejs.org">Node.js</a> and the <a href="https://vulkan.lunarg.com/sdk/home#windows">Vulkan SDK</a>. From the clone, run <code>powershell -ep bypass -file scripts\package-windows.ps1 -NoInstaller</code>. Unpack the ZIP from <code>release</code> and start <code>LocalMaxxer.exe</code> with the separate profile described above.</td></tr>
+<tr><td><img src="assets/icons/linux.svg" height="16" alt="">&nbsp;<b>Linux x64</b></td><td>Install Rust, Node.js and <code>glslangValidator</code> (or <code>glslang</code>). From the clone, run <code>bash scripts/package-linux.sh</code>. Unpack the archive from <code>release</code> and run the executable with <code>LMX_PROFILE</code> set to a separate profile directory.</td></tr>
 </table>
 
-On Windows the finished app lands in the `release` folder. On Linux it gets installed right away.
+The preview was tested on Windows. The Linux build path uses the upstream packaging script and hasn’t been tested for this preview.
 
 ## Watch: DeepSeek V4.1 At 30 tok/s On 16 GB Of RAM
 
