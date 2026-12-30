@@ -4,7 +4,69 @@ This community fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)
 
 **Preview:** Streaming text chat and text-only MaxxBots work with external servers. External tool calls, PC actions, vision, and video aren’t supported yet. Local servers can stay on your machine; hosted servers receive the messages you send them.
 
-**[Configure an external model](#external-models-fork-preview)** · **[Build this fork](#build-from-source)** · **[Original LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)**
+**[Configure an external model](#external-models-fork-preview)** · **[How detection works](#how-detection-works)** · **[Build this fork](#build-from-source)** · **[Original LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)**
+
+## External Models (Fork Preview)
+
+### Add your own models
+
+1. [Build this fork](#build-from-source) and unpack it into its own folder.
+2. Choose a separate profile directory. In Windows PowerShell, for example:
+
+   ```powershell
+   $env:LMX_PROFILE = "$PWD\ExternalProfile"
+   New-Item -ItemType Directory -Force $env:LMX_PROFILE
+   ```
+
+   Start the unpacked app from this same terminal so it inherits the setting. On Linux, run `export LMX_PROFILE="$PWD/ExternalProfile"` and `mkdir -p "$LMX_PROFILE"` before launching. Set `LMX_MODELS` as well if you want a separate directory for models downloaded by LocalMaxxer itself.
+3. Before opening the app, save `external-models.json` in that profile directory. Add one entry for each model or server configuration you want in the picker:
+
+   ```json
+   [
+     { "id": "local-fast", "name": "Local Fast", "baseUrl": "http://127.0.0.1:8894/v1", "context": 65536 },
+     { "id": "local-quality", "name": "Local Quality", "baseUrl": "http://127.0.0.1:8893/v1", "model": "my-quality-model" }
+   ]
+   ```
+
+   Use a unique `id` for each entry, the `name` you want displayed, and your server’s actual `baseUrl`. Leave off `model` to use the first ID returned by the server, or set it to an exact ID from the model list. `context` defaults to 32768. It helps the app manage chat history; the server controls the actual context limit and generation settings.
+4. Start your server the usual way, then open the fork. Click the **model picker** next to the chat box, or choose the entry under **Model** in a MaxxBot’s settings. Restart the app after editing the JSON. You can start or stop a configured server while the app is open.
+
+### Connect a hosted server
+
+Use the same file with an HTTPS `baseUrl`. If the service needs an API key, set it in an environment variable before launching the app and put only the **variable name** in `apiKeyEnv`:
+
+```json
+[
+  { "id": "hosted", "name": "Hosted Model", "baseUrl": "https://api.example.com/v1", "model": "my-model", "apiKeyEnv": "MODEL_API_KEY" }
+]
+```
+
+Plain HTTP is allowed for `127.0.0.1` and `[::1]`. Other hosts, including servers on another machine, require HTTPS. Hosted models must be selected manually. They receive the messages, relevant chat history, or bot instructions sent to them.
+
+### How detection works
+
+- The app checks each **configured** base URL with `GET /models` (for example, `GET http://127.0.0.1:8894/v1/models`). An entry shows **Online** when the endpoint lists its model. It shows **Offline** when the server is unreachable, rejects the request, or doesn’t list the configured ID.
+- The app checks periodically and when you open the chat picker. If exactly one loopback model is online and no native model is ready, it can become the default. LocalMaxxer does not scan for servers or start them for you.
+- Sending a message calls `POST /chat/completions` on the selected server. The server must support OpenAI-compatible streaming (SSE). You can use different ports for different launch configurations, or multiple entries pointing at different model IDs on the same server.
+
+**If an entry stays offline:** Open its `/models` URL or run `curl.exe http://127.0.0.1:8894/v1/models` in PowerShell, substituting your own port and base path. A working endpoint returns `data` with one or more model IDs. If the ID is listed but chat fails, confirm that the same server supports streaming chat completions. The fork’s built-in updater is disabled.
+
+## Build From Source
+
+Clone the fork and check out the preview branch:
+
+```sh
+git clone --branch external-models https://github.com/iamk4t/LocalMaxxer.git
+cd LocalMaxxer
+```
+
+<table>
+<tr><th width="170" align="left">Operating&nbsp;system</th><th width="720" align="left">How to build it</th></tr>
+<tr><td><img src="assets/icons/windows.svg" height="16" alt="">&nbsp;<b>Windows</b></td><td>Install <a href="https://rustup.rs">Rust</a>, <a href="https://nodejs.org">Node.js</a> and the <a href="https://vulkan.lunarg.com/sdk/home#windows">Vulkan SDK</a>. From the clone, run <code>powershell -ep bypass -file scripts\package-windows.ps1 -NoInstaller</code>. Unpack the ZIP from <code>release</code> and start <code>LocalMaxxer.exe</code> with the separate profile described above.</td></tr>
+<tr><td><img src="assets/icons/linux.svg" height="16" alt="">&nbsp;<b>Linux x64</b></td><td>Install Rust, Node.js and <code>glslangValidator</code> (or <code>glslang</code>). From the clone, run <code>bash scripts/package-linux.sh</code>. Unpack the archive from <code>release</code> and run the executable with <code>LMX_PROFILE</code> set to a separate profile directory.</td></tr>
+</table>
+
+The preview was tested on Windows. The Linux build path uses the upstream packaging script and hasn’t been tested for this preview.
 
 ---
 
@@ -652,43 +714,6 @@ See [Uninstall](#uninstall). It asks before it deletes your downloaded models an
 
 ### How Do I Update LocalMaxxer?
 When a new version is out, LocalMaxxer shows it when you open the app. Click **Update**. You can also look yourself under **Settings > Version & Updates**. It works the same on Windows, Mac and Linux, and your models, chats and settings are kept.
-
-## External Models (Fork Preview)
-
-This branch can use existing OpenAI-compatible servers for streaming text chats and text-only MaxxBots. Start your server with its usual launcher. LocalMaxxer checks whether the model is available and shows **Online** or **Offline** in the chat model picker.
-
-1. [Build this branch](#build-from-source) and launch it with a separate profile. On Windows, for example, set `$env:LMX_PROFILE = "$PWD\ExternalProfile"` in PowerShell before starting the unpacked executable. Optionally set `$env:LMX_MODELS = "$PWD\ExternalProfile\models"` to give native LocalMaxxer models a separate directory.
-2. Before starting the app, save `external-models.json` in that profile with one entry per endpoint. Example:
-
-   ```json
-   [
-     { "id": "local-fast", "name": "Local Fast", "baseUrl": "http://127.0.0.1:8894/v1", "context": 65536 },
-     { "id": "hosted", "name": "Hosted Model", "baseUrl": "https://api.example.com/v1", "model": "my-model", "apiKeyEnv": "MODEL_API_KEY" }
-   ]
-   ```
-
-3. Open LocalMaxxer and choose the entry in the chat model picker or a MaxxBot’s model settings. An available loopback model may be selected automatically when no native model is ready; hosted models require manual selection. Restart LocalMaxxer after editing the file.
-
-The URL is the API base, before `/models` and `/chat/completions`. The server must list its model IDs and support OpenAI-style SSE streaming. Omit `model` to use the first listed ID. `context` defaults to 32768 and is used by the app for chat history management; inference settings and the actual context limit are controlled by your server. HTTP is allowed for `127.0.0.1` and `[::1]`; other hosts require HTTPS. If a key is required, set the named environment variable before launching the app.
-
-External models receive the text submitted to them, including the relevant conversation history or bot instructions. This preview supports text replies only; tool calls, file or PC actions, vision, and video are unavailable with external models. The built-in updater is disabled on this branch.
-
-## Build From Source
-
-Clone the fork and check out the preview branch:
-
-```sh
-git clone --branch external-models https://github.com/iamk4t/LocalMaxxer.git
-cd LocalMaxxer
-```
-
-<table>
-<tr><th width="170" align="left">Operating&nbsp;system</th><th width="720" align="left">How to build it</th></tr>
-<tr><td><img src="assets/icons/windows.svg" height="16" alt="">&nbsp;<b>Windows</b></td><td>Install <a href="https://rustup.rs">Rust</a>, <a href="https://nodejs.org">Node.js</a> and the <a href="https://vulkan.lunarg.com/sdk/home#windows">Vulkan SDK</a>. From the clone, run <code>powershell -ep bypass -file scripts\package-windows.ps1 -NoInstaller</code>. Unpack the ZIP from <code>release</code> and start <code>LocalMaxxer.exe</code> with the separate profile described above.</td></tr>
-<tr><td><img src="assets/icons/linux.svg" height="16" alt="">&nbsp;<b>Linux x64</b></td><td>Install Rust, Node.js and <code>glslangValidator</code> (or <code>glslang</code>). From the clone, run <code>bash scripts/package-linux.sh</code>. Unpack the archive from <code>release</code> and run the executable with <code>LMX_PROFILE</code> set to a separate profile directory.</td></tr>
-</table>
-
-The preview was tested on Windows. The Linux build path uses the upstream packaging script and hasn’t been tested for this preview.
 
 ## Watch: DeepSeek V4.1 At 30 tok/s On 16 GB Of RAM
 
