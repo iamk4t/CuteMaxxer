@@ -1,4 +1,4 @@
-import { Bench, HwReport, Plan, initEvents, on, send } from './api.js';
+import { Bench, HwReport, Plan, initEvents, on, request, send } from './api.js';
 import { demoHw, demoPlan, withBits } from './tiers.js';
 import { runMain } from './chat.js';
 import { hasQwen4, initDownloads, nameFor, onDownloads } from './downloads.js';
@@ -152,20 +152,31 @@ async function boot(): Promise<void> {
 
   const start = (step: 'welcome' | 'scan') =>
     runOnboarding(root, step, (r) => {
-      runMain(root, r, () => start('scan'));
+      runMain(root, { ...r, external: external ?? undefined }, () => start('scan'));
     });
 
   const hw = store.load<HwReport | null>('hw', null);
   const plan = store.load<Plan | null>('plan', null);
   const bench = store.load<Bench | null>('bench', null);
+  const external = !window.lmx.onboard && !window.lmx.demo ? await window.lmx.externalModels?.().catch(() => []) : null;
   if (store.load<boolean>('onboarded', false) && hw && plan && !window.lmx.onboard) {
-    runMain(root, { hw: demoHw(hw), bench, plan: demoPlan(plan), modelId: store.load<string | null>('model', null) }, () => start('scan'));
+    runMain(root, { hw: demoHw(hw), bench, plan: demoPlan(plan), modelId: store.load<string | null>('model', null), external: external ?? undefined }, () => start('scan'));
     if (!window.lmx.demo) void intro.then(() => inTime(early ?? askUpdate())).then(async (u) => {
       if (u && (await showNewVersion(u))) window.dispatchEvent(new CustomEvent('lmx:update-now', { detail: u }));
     });
-  } else {
-    start('welcome');
+    return;
   }
+  if (external?.length) {
+    const detected = await request<{ hw: HwReport; plan: Plan }>({ type: 'probe' }, ['probe_result'], undefined, 15_000).catch(() => null);
+    if (detected?.hw && detected.plan) {
+      store.save('hw', detected.hw);
+      store.save('plan', detected.plan);
+      store.save('onboarded', true);
+      runMain(root, { ...detected, bench: null, modelId: store.load<string | null>('model', null), external }, () => start('scan'));
+      return;
+    }
+  }
+  start('welcome');
 }
 
 void boot();

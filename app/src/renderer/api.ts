@@ -91,6 +91,14 @@ export interface Skill {
   added: number;
 }
 
+export interface ExternalModelStatus {
+  id: string;
+  name: string;
+  context: number;
+  online: boolean;
+  local: boolean;
+}
+
 export interface LmxBridge {
   skills(): Promise<Skill[] | null>;
   skillPick(): Promise<string[] | null>;
@@ -104,6 +112,7 @@ export interface LmxBridge {
   onEvent(cb: (msg: any) => void): () => void;
   setIcon(dataUrl: string): Promise<boolean>;
   status(): Promise<{ running: boolean; error: string | null } | null>;
+  externalModels?(): Promise<ExternalModelStatus[]>;
   downloads(): Promise<{ dir: string; items: DlState[] } | null>;
   download(action: 'start' | 'pause' | 'remove', model: string, variant: string): Promise<boolean>;
   chooseModelsDir(): Promise<{ dir: string; error: string | null } | null>;
@@ -301,6 +310,7 @@ export interface ModelRec {
   moe?: boolean;
   thinks?: boolean;
   own?: boolean;
+  external?: boolean;
   maker: string;
   released: string;
   context: string;

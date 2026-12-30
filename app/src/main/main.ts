@@ -17,6 +17,7 @@ import type { Forecast, ModelInfo } from './finder';
 import { mediaList, openMedia } from './media';
 import { GgufProbe, headerFile, hubSearch, probeGguf, quantVariants, repoListing } from './hub';
 import { EngineProcess } from './engine';
+import { ExternalModels, parseEndpoints } from './externalModels';
 import { PcOverlay } from './pcOverlay';
 import { Skills } from './skills';
 import { Vault, WipeJob, runPendingWipe, scheduleWipe, validPin } from './vault';
@@ -34,6 +35,19 @@ const themeColors = (): { bar: string; symbols: string; back: string } => {
 };
 const ORIGIN = 'lmx://app';
 if (process.env.LMX_PROFILE) app.setPath('userData', path.resolve(process.env.LMX_PROFILE));
+
+function externalEndpoints() {
+  const file = path.join(app.getPath('userData'), 'external-models.json');
+  try {
+    if (!fsSync.existsSync(file)) return [];
+    if (fsSync.statSync(file).size > 65536) throw new Error('Configuration exceeds 64 KiB.');
+    return parseEndpoints(JSON.parse(fsSync.readFileSync(file, 'utf8')));
+  } catch {
+    console.error('Could not read external-models.json. Check the configuration format in the README.');
+    return [];
+  }
+}
+const externalModels = new ExternalModels(externalEndpoints(), toUI);
 
 const CSP = [
   "default-src 'none'",
@@ -112,7 +126,8 @@ function saveSettings(s: Settings): void {
 }
 
 function defaultModelsDir(): string {
-  if (!app.isPackaged) return process.env.LMX_MODELS ? path.resolve(process.env.LMX_MODELS) : path.resolve(__dirname, '..', '..', '..', 'models');
+  if (process.env.LMX_MODELS) return path.resolve(process.env.LMX_MODELS);
+  if (!app.isPackaged) return path.resolve(__dirname, '..', '..', '..', 'models');
   if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'LocalMaxxer', 'models');
   if (process.platform === 'darwin') return path.join(app.getPath('home'), 'Library', 'Application Support', 'LocalMaxxer', 'models');
   return path.join(process.env.XDG_DATA_HOME || path.join(app.getPath('home'), '.local', 'share'), 'LocalMaxxer', 'models');
@@ -736,6 +751,13 @@ ipcMain.handle('lmx:videoPrefs', (e, p: unknown) => {
       if (!msg || typeof msg !== 'object') return false;
       const type = (msg as { type?: unknown }).type;
       if (typeof type !== 'string' || !ALLOWED.has(type)) return false;
+      const request = msg as Record<string, unknown>;
+      if (type === 'cancel' && typeof request.id === 'string' && externalModels.cancel(request.id)) return true;
+      if (type === 'generate' && typeof request.model === 'string' && request.model.startsWith('external:')) {
+        if (typeof request.id !== 'string') return false;
+        void externalModels.generate(request);
+        return true;
+      }
       if (type === 'video') {
         const v = msg as { id?: unknown; prompt?: unknown; sound?: unknown };
         if (typeof v.id === 'string') {
@@ -774,6 +796,7 @@ ipcMain.handle('lmx:videoPrefs', (e, p: unknown) => {
     });
 
     ipcMain.handle('lmx:status', (e) => (fromOurUI(e.senderFrame?.url) ? engineStatus : null));
+    ipcMain.handle('lmx:externalModels', (e) => (fromOurUI(e.senderFrame?.url) ? externalModels.status() : []));
 
     ipcMain.handle('lmx:downloads', async (e) => {
       if (!fromOurUI(e.senderFrame?.url)) return null;

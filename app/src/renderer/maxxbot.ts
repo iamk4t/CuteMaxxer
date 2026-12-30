@@ -81,6 +81,7 @@ export function createMaxxBot(deps: MaxxDeps) {
   const bossOf = (x: Bot | Cycle): Cycle | undefined => ('steps' in x ? undefined : ruler(x, deps.cycles()));
   const nextOf = (x: Bot | Cycle) => nextRun({ ...(bossOf(x) ?? x), prompt: 'x' } as unknown as Bot, false);
   const aboutModel = (m: ModelRec): string => {
+    if (m.external) return 'External server · text only';
     if (m.own) return m.name;
     const f = factsOf(m.id);
     return [f.params, f.context ? `${ctxWord(f.context)} context` : ''].filter(Boolean).join(' · ') || m.name;

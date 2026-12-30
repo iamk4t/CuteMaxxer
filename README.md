@@ -641,6 +641,26 @@ See [Uninstall](#uninstall). It asks before it deletes your downloaded models an
 ### How Do I Update LocalMaxxer?
 When a new version is out, LocalMaxxer shows it when you open the app. Click **Update**. You can also look yourself under **Settings > Version & Updates**. It works the same on Windows, Mac and Linux, and your models, chats and settings are kept.
 
+## External Models (Fork Preview)
+
+This branch can use existing OpenAI-compatible servers for streaming text chats and text-only MaxxBots. Start your server with its usual launcher. LocalMaxxer checks whether the model is available and shows **Online** or **Offline** in the chat model picker.
+
+1. [Build this branch](#build-from-source) and launch it with a separate profile. On Windows, for example, set `$env:LMX_PROFILE = "$PWD\ExternalProfile"` in PowerShell before starting the unpacked executable. Optionally set `$env:LMX_MODELS = "$PWD\ExternalProfile\models"` to give native LocalMaxxer models a separate directory.
+2. Before starting the app, save `external-models.json` in that profile with one entry per endpoint. Example:
+
+   ```json
+   [
+     { "id": "local-fast", "name": "Local Fast", "baseUrl": "http://127.0.0.1:8894/v1", "context": 65536 },
+     { "id": "hosted", "name": "Hosted Model", "baseUrl": "https://api.example.com/v1", "model": "my-model", "apiKeyEnv": "MODEL_API_KEY" }
+   ]
+   ```
+
+3. Open LocalMaxxer and choose the entry in the chat model picker or a MaxxBot’s model settings. An available loopback model may be selected automatically when no native model is ready; hosted models require manual selection. Restart LocalMaxxer after editing the file.
+
+The URL is the API base, before `/models` and `/chat/completions`. The server must list its model IDs and support OpenAI-style SSE streaming. Omit `model` to use the first listed ID. `context` defaults to 32768 and is used by the app for chat history management; inference settings and the actual context limit are controlled by your server. HTTP is allowed for `127.0.0.1` and `[::1]`; other hosts require HTTPS. If a key is required, set the named environment variable before launching the app.
+
+External models receive the text submitted to them, including the relevant conversation history or bot instructions. This preview supports text replies only; tool calls, file or PC actions, vision, and video are unavailable with external models. The built-in updater is disabled on this branch.
+
 ## Build From Source
 
 <table>

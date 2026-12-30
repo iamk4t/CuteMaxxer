@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('lmx', {
   },
   setIcon: (dataUrl: string): Promise<boolean> => ipcRenderer.invoke('lmx:setIcon', dataUrl),
   status: (): Promise<{ running: boolean; error: string | null }> => ipcRenderer.invoke('lmx:status'),
+  externalModels: (): Promise<unknown> => ipcRenderer.invoke('lmx:externalModels'),
   downloads: (): Promise<unknown> => ipcRenderer.invoke('lmx:downloads'),
   download: (action: string, model: string, variant: string): Promise<boolean> => ipcRenderer.invoke('lmx:download', { action, model, variant }),
   chooseModelsDir: (): Promise<unknown> => ipcRenderer.invoke('lmx:chooseModelsDir'),

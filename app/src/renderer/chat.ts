@@ -1,4 +1,4 @@
-import { AgentSettings, Bench, DlState, HwReport, ModelRec, Plan, newId, on, request, send } from './api.js';
+import { AgentSettings, Bench, DlState, ExternalModelStatus, HwReport, ModelRec, Plan, newId, on, request, send } from './api.js';
 import { HubPick, bitsOf, fromDrive, hubId, inTurbo, tiers as sharedTiers, myTier, withBits } from './tiers.js';
 import { makerMark } from './maker.js';
 import { FileRef, drop as dropFiles, fileChip, forModel, fromDataUrl, ingest, missing as filesMissing, prefetch } from './files.js';
@@ -174,6 +174,7 @@ export interface MainCtx {
   bench: Bench | null;
   plan: Plan;
   modelId: string | null;
+  external?: ExternalModelStatus[];
 }
 
 const MAX_CHATS = 500;
@@ -381,11 +382,36 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     return true;
   };
   syncOwn();
-  const isHere = (id: string): boolean => downloaded.has(id) || variantsOf(id).some((v) => v.status === 'done');
+  const externalModels: ModelRec[] = (ctx.external ?? []).map(({ id, name, context }) => ({
+    id, name, tools: false, external: true, maker: 'External API', released: '', context: `${Math.round(context / 1024)}K`,
+    blurb: 'Runs on an external API server.', aa_index: null, available_in: '', fits: true, best: false, fastest: false,
+    context_max: context, context_max_model: context,
+  }));
+  const allModels = () => [...ctx.plan.models, ...externalModels];
+  const findModel = (id: string | null | undefined) => ctx.plan.models.find((m) => m.id === id) ?? externalModels.find((m) => m.id === id);
+  const localExternal = new Set((ctx.external ?? []).filter((m) => m.local).map((m) => m.id));
+  let externalOnline = new Set((ctx.external ?? []).filter((m) => m.online).map((m) => m.id));
+  const externalStatus = (id: string) => externalOnline.has(id) ? 'Online · text only' : 'Offline · start its server';
+  const isHere = (id: string): boolean => id.startsWith('external:') ? externalOnline.has(id) : downloaded.has(id) || variantsOf(id).some((v) => v.status === 'done');
+
+  async function refreshExternal(): Promise<void> {
+    if (!externalModels.length) return;
+    const models = await window.lmx.externalModels?.().catch(() => null);
+    if (!models) return;
+    const online = new Set(models.filter((m) => m.online).map((m) => m.id));
+    if (online.size === externalOnline.size && [...online].every((id) => externalOnline.has(id))) return;
+    externalOnline = online;
+    for (const label of document.querySelectorAll<HTMLElement>('[data-external-model]')) {
+      label.textContent = externalStatus(label.dataset.externalModel!);
+    }
+    renderControls();
+    if (view === 'job') renderJobView();
+  }
 
   const pickedModel = () => {
-    const own = ctx.plan.models.find((m) => m.id === ctx.modelId);
+    const own = findModel(ctx.modelId);
     const best = ctx.plan.models.find((m) => m.best);
+    if (own?.external) return own;
     if (own && isHere(own.id)) {
       if (store.load<string | null>('had', null) !== own.id) store.save('had', own.id);
       return own;
@@ -394,7 +420,10 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     const begun = (m: ModelRec | undefined): m is ModelRec => !!m && variantsOf(m.id).some((v) => !v.own && v.status !== 'missing' && v.status !== 'done');
     const gone = !!own && store.load<string | null>('had', null) === own.id;
     const offer = gone ? ctx.plan.models.find((m) => m.runs !== false && !m.own && m.id !== own!.id) : own;
-    return ctx.plan.models.find((m) => m.runs !== false && isHere(m.id)) ?? (begun(own) ? own : ctx.plan.models.find(begun)) ?? offer ?? best ?? null;
+    const online = externalModels.filter((m) => localExternal.has(m.id) && isHere(m.id));
+    return ctx.plan.models.find((m) => m.runs !== false && isHere(m.id))
+      ?? (online.length === 1 ? online[0] : null)
+      ?? (begun(own) ? own : ctx.plan.models.find(begun)) ?? offer ?? best ?? null;
   };
   const botHere = (): Bot | null => (current?.jobId ? jobs.find((b) => b.id === current!.jobId) ?? null : null);
   const canVideo = (m: ModelRec | null | undefined): boolean => !!m && /^qwen/i.test(m.id) && m.tools !== false;
@@ -408,8 +437,9 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
   const ctxSteps = () => CTX_STEPS.filter((s) => s <= (model()?.context_max_model ?? 32768));
   const ctxMax = () => model()?.context_max ?? 32768;
   const VIDEO_MIN_CTX = 32768;
+  const defaultContext = (m: ModelRec | null) => store.load<number>('context', (m?.external ? m.context_max : undefined) ?? 32768);
   const contextLen = () => {
-    const c = Math.min(botHere()?.context ?? store.load<number>('context', 32768), ctxMax());
+    const c = Math.min(botHere()?.context ?? defaultContext(model()), ctxMax());
     return isVideoChat() ? Math.max(c, Math.min(VIDEO_MIN_CTX, ctxMax())) : c;
   };
   if (!store.load<boolean>('videoDefaults2', false)) {
@@ -464,6 +494,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     return Math.min(contextLen(), m?.context_max ?? 32768);
   };
   const loadModel = (id: string) => {
+    if (findModel(id)?.external) return;
     void (async () => {
       const m = ctx.plan.models.find((x) => x.id === id);
       const others = loadedAll.filter((x) => x.id !== id);
@@ -519,9 +550,22 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
   };
   const makerOf = (id: string): string => variantsOf(id).find((v) => v.info?.maker)?.info?.maker ?? faceName(id);
   function modelList(close: () => void, loadNow: boolean): HTMLElement[] {
-    const ready = ctx.plan.models.filter((m) => m.runs !== false && isHere(m.id) && (loadNow || !isVideoChat() || canVideo(m)));
+    const ready = allModels().filter((m) => m.runs !== false && (m.external || isHere(m.id)) && (loadNow || !isVideoChat() || canVideo(m)));
     if (!ready.length) return [h('div', { class: 'ctl-empty' }, !loadNow && isVideoChat() ? 'No Qwen model downloaded yet' : 'No models downloaded yet')];
     return ready.flatMap((m) => {
+      if (m.external) {
+        return [h('button', {
+          class: `ctl-item pick ${m.id === model()?.id ? 'on' : ''}`,
+          type: 'button',
+          onclick: () => {
+            close();
+            selectModel(m.id);
+            if (!isHere(m.id)) toast(`Start the server for ${m.name}, then send your message.`);
+          },
+        }, icon('brain', 20), h('span', { class: 'ctl-item-text' },
+          h('span', { class: 'ctl-item-name' }, m.name),
+          h('span', { class: 'ctl-item-sub', 'data-external-model': m.id }, externalStatus(m.id))))];
+      }
       const vs = variantsOf(m.id).filter((v) => v.status === 'done');
       return (vs.length ? vs : [null]).map((v) => {
         const sel = m.id === model()?.id && (!v || variantOf(m.id) === v.variant);
@@ -639,10 +683,11 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
   document.querySelector('.status-pill')?.classList.add('clickable');
 
   function openPicker() {
+    void refreshExternal();
     const cur = model();
     const curOn = !!cur && isOn(cur.id);
     pickerMenu.replaceChildren(
-      cur && haveModel()
+      cur && !cur.external && haveModel()
         ? h('button', { class: 'ctl-item power', type: 'button', disabled: loading || answering(), onclick: () => { closePicker(); if (curOn) unloadModel(cur.id); else loadModel(cur.id); } }, icon('power', 14), curOn ? `Unload ${short(cur)}` : `Load ${short(cur)} now`)
         : h('span', null),
       ...modelPicks(closePicker, false),
@@ -681,9 +726,9 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     const m = model();
     window.dispatchEvent(new CustomEvent('lmx:picked', { detail: qwenPicked() }));
     const have = haveModel();
-    const on = !!m && isOn(m.id);
+    const on = !!m && (m.external ? isHere(m.id) : isOn(m.id));
     const state = loading ? 'loading' : on ? 'on' : 'off';
-    const modelChip = h('button', { class: `chip ctl-model ${on ? 'live' : ''}`, type: 'button', title: !have ? 'Not downloaded yet' : loading ? 'Loading…' : on ? 'Loaded · click to switch or unload' : 'Not loaded · loads on first message', onclick: () => (pickerMenu.classList.contains('hidden') ? openPicker() : closePicker()) },
+    const modelChip = h('button', { class: `chip ctl-model ${on ? 'live' : ''}`, type: 'button', title: m?.external ? externalStatus(m.id) : !have ? 'Not downloaded yet' : loading ? 'Loading…' : on ? 'Loaded · click to switch or unload' : 'Not loaded · loads on first message', onclick: () => (pickerMenu.classList.contains('hidden') ? openPicker() : closePicker()) },
       h('span', { class: `chip-dot ${state}` }), h('span', { class: 'chip-text' }, m ? withBits(short(m), on ? loadedVariant ?? variantOf(m.id) : variantOf(m.id)) : short(m)), icon('chevron', 13));
     const tooSmall = (s: number) => isVideoChat() && s < VIDEO_MIN_CTX;
     const ctxSel = select(
@@ -1852,7 +1897,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
         vid && ready
           ? h('div', { class: 'vid-start' }, h('p', { class: 'sub' }, m && here ? `${short(m)} running privately on your ${PC}` : 'Pick a model to start'), engineSeg('qwen', setVideoEngine))
           : ready
-          ? h('p', { class: 'sub' }, m && here ? `${short(m)} running privately on your ${PC}` : 'Pick a model to start')
+          ? h('p', { class: 'sub' }, m?.external ? `${short(m)} · ${externalStatus(m.id)}` : m && here ? `${short(m)} running privately on your ${PC}` : 'Pick a model to start')
           : h('div', { class: 'card dl-card' },
               iconBtn('close', 'Close', () => { store.save('offerOff', m.id); renderAll(); }, 'sm dl-close'),
               h('div', { class: 'dl-title' }, `Download ${m.name} to ${isVideoChat() ? 'make videos' : 'start chatting'}`),
@@ -2815,7 +2860,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       const latest = videos.find((v) => v.chatId === c.id);
       if (latest && panel.video?.path !== latest.path) void mediaUrl(latest.path).then((url) => url && panel.playVideo({ ...latest, url, codec: latest.codec === 'vp9' ? 'VP9' : 'H.264' }, false));
     }
-    if (!c.jobId && c.model && c.model !== ctx.modelId && ctx.plan.models.some((m) => m.id === c.model)) {
+    if (!c.jobId && c.model && c.model !== ctx.modelId && findModel(c.model)) {
       ctx.modelId = c.model;
       store.save('model', c.model);
     }
@@ -3070,7 +3115,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     }
     const m = model();
     if (!m || !haveModel()) {
-      toast(`Download ${short(m)} first — open Models to get it.`);
+      toast(m?.external ? `Start the server for ${m.name}, then send your message.` : `Download ${short(m)} first — open Models to get it.`);
       return;
     }
     if (isPcChat()) {
@@ -3166,11 +3211,11 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
 
   const TOOL_ROOM = 1200;
   const modelFor = (opts: RunOpts, chat?: Chat) => {
-    const m = (opts.model ? ctx.plan.models.find((x) => x.id === opts.model) : null) ?? (chat && !chat.video ? pickedModel() : model());
+    const m = (opts.model ? findModel(opts.model) : null) ?? (chat && !chat.video ? pickedModel() : model());
     return chat?.video && !canVideo(m) ? videoModel() ?? m : m;
   };
   const pcRun = (chat: Chat, m: ModelRec) => !chat.video && !!(chat.pc ?? pcOn) && hasQwen4() && /^qwen4/i.test(m.id);
-  const roomFor = (chat: Chat, m: ModelRec) => (chat.video ? Math.max(contextLen(), Math.min(VIDEO_MIN_CTX, ctxMax())) : pcRun(chat, m) ? Math.max(contextLen(), Math.min(PC_MIN_CTX, ctxMax())) : Math.min(chat.ctx ?? store.load<number>('context', 32768), m.context_max ?? 32768));
+  const roomFor = (chat: Chat, m: ModelRec) => (chat.video ? Math.max(contextLen(), Math.min(VIDEO_MIN_CTX, ctxMax())) : pcRun(chat, m) ? Math.max(contextLen(), Math.min(PC_MIN_CTX, ctxMax())) : Math.min(chat.ctx ?? defaultContext(m), m.context_max ?? 32768));
 
   function requestFor(chat: Chat, m: ModelRec, id: string, list: EngineMsg[], opts: RunOpts) {
     const usePc = pcRun(chat, m);
@@ -3202,13 +3247,15 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       const own = botRun?.chat === chat;
       const baton = own && cycleRun?.baton ? cycleRun.baton : undefined;
       void (bot.skill ? window.lmx.skillRaw(bot.skill) : Promise.resolve(null)).then(crew.mine((skill: string | null) => {
-        if (!active && (!own || botRun?.chat === chat)) run(chat, { ...opts, note: botNote(bot, skill, baton) });
+        if (!active && (!own || botRun?.chat === chat)) run(chat, { ...opts, note: botNote(bot, skill, baton, !!findModel(opts.model)?.external) });
       }));
       return;
     }
     const m = modelFor(opts, chat);
     if (!m || !isHere(m.id)) {
-      if (botRun?.chat === chat) jobFinished(chat, { role: 'assistant', text: 'The model is not on this ' + PC + ' any more.' }, 'error');
+      const message = m?.external ? `${m.name} is offline. Start its server and try again.` : `The model is not on this ${PC} any more.`;
+      if (botRun?.chat === chat) jobFinished(chat, { role: 'assistant', text: message }, 'error');
+      else if (m?.external) toast(message);
       return;
     }
     if (chat.skills?.length && !opts.skill && !chat.video && !chat.jobId && !(chat.pc ?? pcOn)) {
@@ -3248,7 +3295,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     chat.messages.push(reply);
     touch(chat);
     persist();
-    if (loadedId !== m.id) loading = true;
+    if (!m.external && loadedId !== m.id) loading = true;
     renderAll();
     const el = chat === current ? msgs.querySelector<HTMLElement>(`[data-i="${chat.messages.length - 1}"]`) : null;
     const body = (el?.querySelector('.agent-steps, .md') as HTMLElement | null) ?? h('div', { class: reply.agent ? 'agent-steps' : 'md' });
@@ -3259,14 +3306,14 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     syncHud();
     pausing(true);
     renderControls();
-    const name = !chat.named && !chat.jobId && !opts.hops && chat.messages.filter((x) => x.role === 'user').length === 1;
+    const name = !m.external && !chat.named && !chat.jobId && !opts.hops && chat.messages.filter((x) => x.role === 'user').length === 1;
     if (name) naming.set(id, chat);
     whenFree(crew.mine(() => send({ ...requestFor(chat, m, id, historyFor(chat, chat.messages.indexOf(reply)), opts), fold: !usePc, ...(name ? { name } : {}) })), id);
   }
 
   function goOn(chat: Chat, msg: Msg, opts: RunOpts): boolean {
     const m = modelFor(opts, chat);
-    if (!m || pcRun(chat, m)) return false;
+    if (!m || m.external || pcRun(chat, m)) return false;
     const hops = opts.hops ?? 0;
     if (opts.wrap) return false;
     const did = msg.text.trim().length > 200 || (msg.steps ?? []).some((s) => s.t === 'tool' && s.name);
@@ -3720,7 +3767,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     stop: (id) => stopWork(id),
     openChat: (b) => openBot(b),
     pickFolder: () => window.lmx.chooseWorkspace(),
-    models: () => ctx.plan.models.filter((m) => m.runs !== false && isHere(m.id)),
+    models: () => allModels().filter((m) => m.runs !== false && (m.external || isHere(m.id))),
     modelFor: (b) => botModel(b),
     makerOf: (id) => makerOf(id),
     contexts: (m) => CTX_STEPS.filter((s) => s >= 8192 && s <= (m?.context_max ?? 32768)),
@@ -3803,8 +3850,9 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     return all.find((x) => /qwen/i.test(x.id)) ?? all[0] ?? null;
   }
   function botModel(b: Bot): ModelRec | null {
-    const own = b.model ? ctx.plan.models.find((x) => x.id === b.model && isHere(x.id)) : null;
-    return own ?? jobModel(b.kind ?? 'agent');
+    const own = findModel(b.model);
+    if (own?.external && b.kind !== 'video') return own;
+    return own && isHere(own.id) && (b.kind !== 'video' || canVideo(own)) ? own : jobModel(b.kind ?? 'agent');
   }
 
   const freeNow = (): boolean => !crew.find((s) => !!(s.active || s.botRun || s.cycleRun)) && !loading && !imageRun && !jobStarting && !closing;
@@ -3833,7 +3881,12 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       toast('The AI is busy right now. Run the bot when it is free.');
       return false;
     }
-    if (!botModel(b)) {
+    const m = botModel(b);
+    if (m?.external && !isHere(m.id)) {
+      toast(`Start the server for ${m.name}, then run the bot.`);
+      return false;
+    }
+    if (!m) {
       toast('Download a model in Settings first.');
       return false;
     }
@@ -3942,7 +3995,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       return true;
     }
     const m = botModel(j);
-    if (!m) return false;
+    if (!m || (m.external && !isHere(m.id))) return false;
     const watching = view === 'chat' && current?.jobId === j.id;
     wipeBot(j);
     const stamp = new Date(now).toLocaleString(undefined, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -4156,7 +4209,9 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       };
       for (const c of cycles) if (c.steps.length > 0 && due(c) && canStart() && !crew.find((s) => s.cycleRun?.cycle.id === c.id)) startCycle(c);
       for (const b of jobs) {
-        if (!(b.prompt.trim() || b.skill) || ruled.has(b.id) || !due(b) || !canStart() || busyBot(b.id) || !botModel(b)) continue;
+        if (!(b.prompt.trim() || b.skill) || ruled.has(b.id) || !due(b) || !canStart() || busyBot(b.id)) continue;
+        const m = botModel(b);
+        if (!m || (m.external && !isHere(m.id))) continue;
         remember();
         crew.fresh(() => runJob(b));
       }
@@ -4219,7 +4274,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     const id = newId('k');
     const msg: Msg = { role: 'assistant', text: '' };
     active = { id, msg, body: h('div', null), sentAt: performance.now(), firstAt: null, tokens: 0, thinkAt: null, kind: 'compact', fold: { upTo, keep, ask, rate, tries, opts, then, most: plan.most, ms: plan.ms }, turn: 0, chat };
-    if (loadedId !== m.id) loading = true;
+    if (!m.external && loadedId !== m.id) loading = true;
     renderControls();
     renderAll();
     const q = requestFor(chat, m, id, [...(whole ? list : digest(list, plan.notes)), { role: 'user', content: COMPACT_ASK }], opts);
@@ -4847,7 +4902,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       active.msg.stats = m.stats;
       active.msg.cancelled = !!m.cancelled;
       delete active.msg.live;
-      active.msg.cutoff = !!m.stats?.context_full;
+      active.msg.cutoff = !!(m.context_full || m.stats?.context_full);
       settleSkills(active.msg);
       if (active.msg.steps) active.msg.steps = endSteps(active.msg.steps);
       if (active.msg.at) active.msg.ms = Date.now() - active.msg.at;
@@ -4860,6 +4915,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       if (fin) {
         const s = m.stats as Stats | undefined;
         if (s) fin.ctxUsed = s.context_used ?? s.prompt_tokens + s.tokens;
+        else if (modelFor(ran, fin)?.external) fin.ctxUsed = Math.round(charsOf(historyFor(fin)) * 0.3);
         touch(fin);
       }
       syncHud();
@@ -4916,5 +4972,6 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
   send({ type: 'memory' });
   window.setInterval(() => {
     if (view === 'models' || (panel.open && panel.tab === 'context')) send({ type: 'memory' });
+    void refreshExternal();
   }, 4000);
 }

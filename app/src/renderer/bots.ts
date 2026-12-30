@@ -72,17 +72,17 @@ export interface Baton extends Report {
   earlier?: Report[];
 }
 
-const reportOf = (r: Report): string => `${r.from}: ${r.result.trim()}${r.files.length ? `\nFiles: ${r.files.join(', ')}` : ''}`;
+const reportOf = (r: Report, includeFiles: boolean): string => `${r.from}: ${r.result.trim()}${includeFiles && r.files.length ? `\nFiles: ${r.files.join(', ')}` : ''}`;
 
-export function botNote(b: Bot, skill: string | null, baton?: Baton): string {
-  const parts = [`You are ${b.name}${b.label?.trim() ? `, ${b.label.trim()}` : ''}, a bot that does one job on this PC for the user. Work on your own until the job is done. Decide small things yourself. Use a shell command to add up, count or compare more than three values, never your head. Only when you really cannot go on without the user, stop and write one short question as your last message, starting with QUESTION:`];
+export function botNote(b: Bot, skill: string | null, baton?: Baton, textOnly = false): string {
+  const parts = [`You are ${b.name}${b.label?.trim() ? `, ${b.label.trim()}` : ''}, a bot that does one job for the user. Work on your own until the job is done. Decide small things yourself. ${textOnly ? 'You can only reply with text. You cannot use tools, access files, or run commands.' : 'Use a shell command to add up, count or compare more than three values, never your head.'} Only when you really cannot go on without the user, stop and write one short question as your last message, starting with QUESTION:`];
   if (b.prompt.trim()) parts.push(`Your job:\n${b.prompt.trim()}`);
   if (skill?.trim()) parts.push(`Follow this skill to do it:\n<skill>\n${skill.trim()}\n</skill>`);
-  if (b.folder) parts.push(`Your folder is ${b.folder}. Save every file you make there and use full paths.`);
+  if (!textOnly && b.folder) parts.push(`Your folder is ${b.folder}. Save every file you make there and use full paths.`);
   if (baton) {
-    parts.push(`${baton.from} worked before you and hands over to you.${baton.message.trim() ? `\nWhat you should do with it: ${baton.message.trim()}` : ''}\nWhat ${baton.from} reported:\n<report>\n${baton.result.trim()}\n</report>${baton.files.length ? `\nFiles from ${baton.from}:\n${baton.files.join('\n')}` : ''}`);
+    parts.push(`${baton.from} worked before you and hands over to you.${baton.message.trim() ? `\nWhat you should do with it: ${baton.message.trim()}` : ''}\nWhat ${baton.from} reported:\n<report>\n${baton.result.trim()}\n</report>${!textOnly && baton.files.length ? `\nFiles from ${baton.from}:\n${baton.files.join('\n')}` : ''}`);
   }
-  if (baton?.earlier?.length) parts.push(`Reports from the bots before ${baton.from}, first to last:\n<earlier>\n${baton.earlier.map(reportOf).join('\n\n')}\n</earlier>`);
+  if (baton?.earlier?.length) parts.push(`Reports from the bots before ${baton.from}, first to last:\n<earlier>\n${baton.earlier.map((r) => reportOf(r, !textOnly)).join('\n\n')}\n</earlier>`);
   if (b.last) parts.push(`This was your report last time. It is old, so do the job again and look at everything anew:\n<last>\n${b.last}\n</last>`);
   parts.push(`Your last message is shown to the user as your report. Write it like a short message to a person: the result first, at most five sentences.`);
   return parts.join('\n\n');
