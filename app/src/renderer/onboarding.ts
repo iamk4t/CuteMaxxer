@@ -45,9 +45,9 @@ export function runOnboarding(root: HTMLElement, startAt: Step, onDone: (r: Onbo
     body.append(
       h('div', { class: 'hero' },
         h('div', { class: 'hero-logo' }, logo(64)),
-        h('h1', { class: 'hero-title' }, 'Welcome to LocalMaxxer'),
+        h('h1', { class: 'hero-title' }, 'Welcome to CuteMaxxer'),
         h('p', { class: 'lead' },
-          mac ? 'Run large AI models privately on the Mac you already have. LocalMaxxer adapts to your chip and how much memory it has.' : 'Run large AI models privately on the PC you already have. LocalMaxxer is tuned for the most common setup — an 8GB graphics card and 16GB of RAM — and adapts to yours.'),
+          mac ? 'Run large AI models privately on the Mac you already have. CuteMaxxer adapts to your chip and how much memory it has.' : 'Run large AI models privately on the PC you already have. CuteMaxxer is tuned for the most common setup — an 8GB graphics card and 16GB of RAM — and adapts to yours.'),
         h('div', { class: 'feature-row' },
           feature('gpu', mac ? 'Built for your Mac' : 'Built for 8GB GPUs', 'Smart loading runs big models on everyday hardware.'),
           feature('gauge', 'Tuned to your hardware', 'A quick speed test finds the best setup for you.'),
@@ -170,10 +170,10 @@ export function runOnboarding(root: HTMLElement, startAt: Step, onDone: (r: Onbo
     const g = primaryGpu(hw);
     const t = plan.tier;
     const blurb: Record<string, string> = {
-      '8gb': `This is exactly the kind of ${PC} LocalMaxxer is built for.`,
+      '8gb': `This is exactly the kind of ${PC} CuteMaxxer is built for.`,
       '6gb': 'A smaller GPU works fine: the always-on part of the model lives on it, experts stream from RAM.',
-      '4gb': 'A 4GB card still helps: LocalMaxxer keeps the core of the model on it and runs experts from RAM.',
-      cpu: 'No supported GPU found — LocalMaxxer will run models on your CPU. Expect slower, but usable, speeds.',
+      '4gb': 'A 4GB card still helps: CuteMaxxer keeps the core of the model on it and runs experts from RAM.',
+      cpu: 'No supported GPU found — CuteMaxxer will run models on your CPU. Expect slower, but usable, speeds.',
       '12gb': 'Plenty of VRAM: more experts fit on the GPU, so you get extra speed and higher-quality packs.',
       '16gb+': 'Lots of VRAM: most of the model can live on the GPU. Expect top speeds.',
     };
@@ -182,7 +182,7 @@ export function runOnboarding(root: HTMLElement, startAt: Step, onDone: (r: Onbo
       h('div', { class: 'panel-head' },
         h('div', { class: `tier-badge ${t.primary_target ? 'target' : ''}` }, icon(t.gpu_class === 'cpu' ? 'cpu' : 'gpu', 16), t.headline, t.primary_target ? h('span', { class: 'tier-tag' }, 'Main target') : null),
         h('h2', null, `Your ${PC}`),
-        h('p', { class: 'sub' }, mac && g ? 'Your Mac shares its memory between the processor and the graphics, so LocalMaxxer keeps as much of the model as it can right on the GPU.' : blurb[t.gpu_class] ?? ''),
+        h('p', { class: 'sub' }, mac && g ? 'Your Mac shares its memory between the processor and the graphics, so CuteMaxxer keeps as much of the model as it can right on the GPU.' : blurb[t.gpu_class] ?? ''),
       ),
       h('div', { class: 'hw-grid' },
         hwCard('cpu', 'Processor', hw.cpu.brand.replace(/\(R\)|\(TM\)|CPU|@.*$/g, '').replace(/\s+/g, ' ').trim(), [
@@ -204,7 +204,7 @@ export function runOnboarding(root: HTMLElement, startAt: Step, onDone: (r: Onbo
           : hwCard('gpu', 'Graphics', 'None detected', [['Mode', 'CPU only']]),
       ),
       h('div', { class: 'card how' },
-        h('div', { class: 'how-title' }, icon('gauge', 16), 'How LocalMaxxer will use it'),
+        h('div', { class: 'how-title' }, icon('gauge', 16), 'How CuteMaxxer will use it'),
         h('ul', null,
           g ? h('li', null, h('b', null, 'GPU: '), `${g.backend} · ${gpuKernelName(g.kernel_path)}`) : h('li', null, h('b', null, 'GPU: '), 'not used'),
           h('li', null, h('b', null, 'CPU: '), `${kernelName(hw.cpu.kernel_path)} expert kernels on ${hw.cpu.perf_cores} performance cores`),
@@ -331,7 +331,7 @@ export function runOnboarding(root: HTMLElement, startAt: Step, onDone: (r: Onbo
     const on = store.vaultOn();
     const status = h('div', { class: 'lock-status' }, on ? `App lock is on. Your chats and bots are encrypted on this ${PC}.` : '');
     body.append(
-      h('div', { class: 'panel-head' }, h('div', { class: 'lock-hero' }, icon('lock', 28)), h('h2', null, 'Lock it with a PIN'), h('p', { class: 'sub' }, `Optional. With a PIN, your chats and bots are encrypted on this ${PC} (AES-256), and LocalMaxxer asks for the PIN when it starts. Three wrong PINs erase everything.`)),
+      h('div', { class: 'panel-head' }, h('div', { class: 'lock-hero' }, icon('lock', 28)), h('h2', null, 'Lock it with a PIN'), h('p', { class: 'sub' }, `Optional. With a PIN, your chats and bots are encrypted on this ${PC} (AES-256), and CuteMaxxer asks for the PIN when it starts. Three wrong PINs erase everything.`)),
       h('div', { class: 'card lock-points' },
         h('div', null, icon('shield', 16), 'Encrypted chats and bots, decrypted only in memory'),
         h('div', null, icon('lock', 16), 'Lock instantly from the sidebar'),
@@ -388,8 +388,8 @@ export function runOnboarding(root: HTMLElement, startAt: Step, onDone: (r: Onbo
       }
     };
     body.append(
-      h('div', { class: 'panel-head' }, h('h2', null, 'Let LocalMaxxer help on your Mac'), h('p', { class: 'sub' }, 'Optional. Chat, code, images and videos work without this. macOS asks once, and you can change it any time in System Settings.')),
-      h('div', { class: 'card onb-access' }, rows, h('p', { class: 'pcp-note' }, 'For Accessibility, switch LocalMaxxer on in the list that opens, then come back here.')),
+      h('div', { class: 'panel-head' }, h('h2', null, 'Let CuteMaxxer help on your Mac'), h('p', { class: 'sub' }, 'Optional. Chat, code, images and videos work without this. macOS asks once, and you can change it any time in System Settings.')),
+      h('div', { class: 'card onb-access' }, rows, h('p', { class: 'pcp-note' }, 'For Accessibility, switch CuteMaxxer on in the list that opens, then come back here.')),
       h('div', { class: 'actions' }, h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { left = true; show('lock'); } }, 'Back'), go),
     );
     requestAnimationFrame(() => void poll());
@@ -404,11 +404,11 @@ export function runOnboarding(root: HTMLElement, startAt: Step, onDone: (r: Onbo
     body.append(
       h('div', { class: 'hero ready' },
         h('div', { class: 'hero-logo' }, logo(56)),
-        h('h1', { class: 'hero-title' }, 'Welcome to LocalMaxxer'),
+        h('h1', { class: 'hero-title' }, 'Welcome to CuteMaxxer'),
         h('p', { class: 'lead' }, !m ? 'Pick a model any time in Settings.' : have ? `${m.name} is downloaded and ready. Say hi.` : `Your model is ${m.name}${st ? ` (${st.label})` : ''}. It downloads once, stays on this ${PC} and is checked for integrity before use.`),
         m && st ? h('div', { class: 'card dl-card' }, downloadPanel(m.id, { variant: st.variant })) : null,
-        m && !have ? h('p', { class: 'sub' }, 'You can open LocalMaxxer while it downloads. Chat starts as soon as it finishes.') : null,
-        h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary btn-lg', onclick: () => hw && plan && onDone({ hw, bench, plan, modelId }) }, 'Open LocalMaxxer', icon('arrowRight', 18))),
+        m && !have ? h('p', { class: 'sub' }, 'You can open CuteMaxxer while it downloads. Chat starts as soon as it finishes.') : null,
+        h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary btn-lg', onclick: () => hw && plan && onDone({ hw, bench, plan, modelId }) }, 'Open CuteMaxxer', icon('arrowRight', 18))),
       ),
     );
   }

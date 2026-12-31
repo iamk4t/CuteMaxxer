@@ -822,7 +822,7 @@ export class Downloads extends EventEmitter {
     } catch (e) {
       const err = e as NodeJS.ErrnoException;
       const denied = err.syscall === 'mkdir' || err.syscall === 'statfs' || err.code === 'EACCES' || err.code === 'EPERM' || err.code === 'UNKNOWN';
-      await fail(denied ? `LocalMaxxer could not write to ${path.dirname(this.dirOf(v))}. Choose another model folder in Settings, then try again.` : err.message || String(e));
+      await fail(denied ? `CuteMaxxer could not write to ${path.dirname(this.dirOf(v))}. Choose another model folder in Settings, then try again.` : err.message || String(e));
     }
   }
 }

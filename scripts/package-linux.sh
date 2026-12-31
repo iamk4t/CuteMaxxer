@@ -5,11 +5,11 @@ OUT="${LMX_OUT:-$ROOT/release}"
 ELECTRON_VERSION=45.4.1
 ELECTRON_ZIP="electron-v$ELECTRON_VERSION-linux-x64.zip"
 ELECTRON_SHA256=e1d077c7a087d7e344350ea0c5cd2b7dc5af3d9bf7979474f38e0fc1a560b875
-NAME=LocalMaxxer-linux-x64.tar.gz
+NAME=CuteMaxxer-linux-x64.tar.gz
 
 [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || { echo "Run this on x86_64 Linux." >&2; exit 1; }
 version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$ROOT/app/package.json" | head -1)
-echo "Packaging LocalMaxxer $version for Linux x64"
+echo "Packaging CuteMaxxer $version for Linux x64"
 
 if [ -z "${LMX_SKIP_BUILD:-}" ]; then
   (cd "$ROOT/app" && npm ci --ignore-scripts && npm run build)
@@ -30,10 +30,10 @@ else
 fi
 echo "$ELECTRON_SHA256  $work/$ELECTRON_ZIP" | sha256sum -c --quiet - || { echo "Electron download failed its checksum" >&2; exit 1; }
 
-stage="$work/LocalMaxxer"
+stage="$work/CuteMaxxer"
 mkdir -p "$stage"
 (cd "$stage" && unzip -q "$work/$ELECTRON_ZIP")
-mv "$stage/electron" "$stage/localmaxxer"
+mv "$stage/electron" "$stage/cutemaxxer"
 rm -f "$stage/resources/default_app.asar"
 
 app="$stage/resources/app"
@@ -47,13 +47,13 @@ node -e '
 cp -r "$ROOT/app/dist" "$ROOT/app/ui" "$ROOT/app/assets" "$app/"
 cp "$engine" "$stage/resources/engine/lmx-engine"
 strip "$stage/resources/engine/lmx-engine" 2>/dev/null || true
-chmod 755 "$stage/localmaxxer" "$stage/resources/engine/lmx-engine"
+chmod 755 "$stage/cutemaxxer" "$stage/resources/engine/lmx-engine"
 [ -f "$ROOT/uninstall.sh" ] && install -m 755 "$ROOT/uninstall.sh" "$stage/uninstall.sh"
 
 mkdir -p "$OUT"
-tar -C "$work" -czf "$OUT/$NAME" LocalMaxxer
+tar -C "$work" -czf "$OUT/$NAME" CuteMaxxer
 (cd "$OUT" && sha256sum "$NAME" > "$NAME.sha256")
-run=LocalMaxxer-linux-x64.run
+run=CuteMaxxer-linux-x64.run
 bytes=$(wc -c <"$OUT/$NAME")
 sum=$(cut -d' ' -f1 "$OUT/$NAME.sha256")
 sed -e "s/^PAYLOAD_BYTES=0\$/PAYLOAD_BYTES=$bytes/" -e "s/^PAYLOAD_SHA256=\$/PAYLOAD_SHA256=$sum/" "$ROOT/install.sh" >"$OUT/$run"

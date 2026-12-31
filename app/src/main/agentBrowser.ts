@@ -367,7 +367,7 @@ export class AgentBrowser {
 
   private shadowHost(): BaseWindow {
     if (!this.shadow || this.shadow.isDestroyed()) {
-      this.shadow = new BaseWindow({ show: false, width: 1280, height: 860, skipTaskbar: true, focusable: false, title: 'LocalMaxxer browser' });
+      this.shadow = new BaseWindow({ show: false, width: 1280, height: 860, skipTaskbar: true, focusable: false, title: 'CuteMaxxer browser' });
     }
     return this.shadow;
   }

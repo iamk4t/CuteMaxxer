@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Version, [string]$Name = 'LocalMaxxer')
+param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Version, [string]$Name = 'CuteMaxxer')
 $ErrorActionPreference = 'Stop'
 Add-Type @"
 using System;

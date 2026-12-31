@@ -16,20 +16,20 @@
 
 [Setup]
 AppId={{34B3DE08-3D5C-4257-A22F-D453CB2F9531}
-AppName=LocalMaxxer
+AppName=CuteMaxxer
 AppVersion={#AppVersion}
-AppVerName=LocalMaxxer {#AppVersion}
-AppPublisher=LocalMaxxer contributors
-AppPublisherURL=https://github.com/LocalMaxxer/LocalMaxxer
-AppSupportURL=https://github.com/LocalMaxxer/LocalMaxxer/issues
-AppUpdatesURL=https://github.com/LocalMaxxer/LocalMaxxer/releases
+AppVerName=CuteMaxxer {#AppVersion}
+AppPublisher=CuteMaxxer contributors
+AppPublisherURL=https://github.com/iamk4t/CuteMaxxer
+AppSupportURL=https://github.com/iamk4t/CuteMaxxer/issues
+AppUpdatesURL=https://github.com/iamk4t/CuteMaxxer/releases
 VersionInfoVersion={#AppVersion}
-VersionInfoCompany=LocalMaxxer contributors
-VersionInfoDescription=LocalMaxxer Setup
-VersionInfoProductName=LocalMaxxer
+VersionInfoCompany=CuteMaxxer contributors
+VersionInfoDescription=CuteMaxxer Setup
+VersionInfoProductName=CuteMaxxer
 VersionInfoProductVersion={#AppVersion}
 DefaultDirName={autopf}\LocalMaxxer
-DefaultGroupName=LocalMaxxer
+DefaultGroupName=CuteMaxxer
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 DisableDirPage=no
@@ -42,10 +42,10 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 WizardStyle=classic
 SetupIconFile={#IconFile}
-UninstallDisplayIcon={app}\LocalMaxxer.exe
-UninstallDisplayName=LocalMaxxer
+UninstallDisplayIcon={app}\CuteMaxxer.exe
+UninstallDisplayName=CuteMaxxer
 OutputDir={#OutDir}
-OutputBaseFilename=LocalMaxxer-Win64-Setup
+OutputBaseFilename=CuteMaxxer-Win64-Setup
 Compression=lzma2/ultra64
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
@@ -67,12 +67,12 @@ Type: filesandordirs; Name: "{app}\resources\app"
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\LocalMaxxer"; Filename: "{app}\LocalMaxxer.exe"; IconFilename: "{app}\resources\app\assets\icon.ico"; Tasks: startmenu
-Name: "{autodesktop}\LocalMaxxer"; Filename: "{app}\LocalMaxxer.exe"; IconFilename: "{app}\resources\app\assets\icon.ico"; Tasks: desktopicon
+Name: "{autoprograms}\CuteMaxxer"; Filename: "{app}\CuteMaxxer.exe"; IconFilename: "{app}\resources\app\assets\icon.ico"; Tasks: startmenu
+Name: "{autodesktop}\CuteMaxxer"; Filename: "{app}\CuteMaxxer.exe"; IconFilename: "{app}\resources\app\assets\icon.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{win}\explorer.exe"; Parameters: """{app}\LocalMaxxer.exe"""; Description: "Launch LocalMaxxer"; Flags: nowait postinstall skipifsilent
-Filename: "{win}\explorer.exe"; Parameters: """{app}\LocalMaxxer.exe"""; Flags: nowait; Check: IsUpdate
+Filename: "{win}\explorer.exe"; Parameters: """{app}\CuteMaxxer.exe"""; Description: "Launch CuteMaxxer"; Flags: nowait postinstall skipifsilent
+Filename: "{win}\explorer.exe"; Parameters: """{app}\CuteMaxxer.exe"""; Flags: nowait; Check: IsUpdate
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\resources"
@@ -92,7 +92,7 @@ begin
     Data := ExpandConstant('{userappdata}\LocalMaxxer');
     Models := ExpandConstant('{localappdata}\LocalMaxxer');
     if (not UninstallSilent) and (DirExists(Data) or DirExists(Models)) then
-      if MsgBox('Do you also want to delete your downloaded AI models, chats and settings?' + #13#10#13#10 + 'They are kept by default, so installing LocalMaxxer again picks them up. Deleting them cannot be undone.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      if MsgBox('Do you also want to delete your downloaded AI models, chats and settings?' + #13#10#13#10 + 'They are kept by default, so installing CuteMaxxer again picks them up. Deleting them cannot be undone.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       begin
         DelTree(Data, True, True, True);
         DelTree(Models, True, True, True);

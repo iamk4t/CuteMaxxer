@@ -1,17 +1,17 @@
-function Install-LocalMaxxer {
+function Install-CuteMaxxer {
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
-  $repo = if ($env:LMX_REPO) { $env:LMX_REPO } else { 'LocalMaxxer/LocalMaxxer' }
+  $repo = if ($env:LMX_REPO) { $env:LMX_REPO } else { 'iamk4t/CuteMaxxer' }
   $dir = if ($env:LMX_INSTALL_DIR) { $env:LMX_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\LocalMaxxer' }
-  $asset = 'LocalMaxxer-windows-x64.zip'
-  $ua = @{ 'User-Agent' = 'LocalMaxxer-installer' }
+  $asset = 'CuteMaxxer-windows-x64.zip'
+  $ua = @{ 'User-Agent' = 'CuteMaxxer-installer' }
 
   Write-Host ''
-  Write-Host '  LocalMaxxer' -ForegroundColor DarkYellow -NoNewline
+  Write-Host '  CuteMaxxer' -ForegroundColor Magenta -NoNewline
   Write-Host '  fast local AI for 8 GB GPUs'
   Write-Host ''
-  if (-not [Environment]::Is64BitOperatingSystem) { throw 'LocalMaxxer needs 64-bit Windows 10 or 11.' }
-  if ([Environment]::OSVersion.Version.Major -lt 10) { throw 'LocalMaxxer needs Windows 10 or 11.' }
+  if (-not [Environment]::Is64BitOperatingSystem) { throw 'CuteMaxxer needs 64-bit Windows 10 or 11.' }
+  if ([Environment]::OSVersion.Version.Major -lt 10) { throw 'CuteMaxxer needs Windows 10 or 11.' }
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ('lmx-install-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -33,7 +33,7 @@ function Install-LocalMaxxer {
         $s = $rel.assets | Where-Object { $_.name -eq "$asset.sha256" } | Select-Object -First 1
         if ($s) { $want = ((Invoke-WebRequest $s.browser_download_url -Headers $ua -UseBasicParsing).Content.ToString().Trim() -split '\s+')[0] }
       }
-      Write-Host ('  Downloading LocalMaxxer {0} ({1:N0} MB)...' -f $rel.tag_name, ($a.size / 1MB))
+      Write-Host ('  Downloading CuteMaxxer {0} ({1:N0} MB)...' -f $rel.tag_name, ($a.size / 1MB))
       Invoke-WebRequest $a.browser_download_url -OutFile $zip -Headers $ua -UseBasicParsing
     }
     if ($want) {
@@ -46,12 +46,12 @@ function Install-LocalMaxxer {
 
     Write-Host '  Unpacking...'
     Expand-Archive $zip -DestinationPath (Join-Path $tmp 'x') -Force
-    $src = Join-Path $tmp 'x\LocalMaxxer'
-    if (-not (Test-Path (Join-Path $src 'LocalMaxxer.exe'))) { throw 'The download does not look like a LocalMaxxer build.' }
+    $src = Join-Path $tmp 'x\CuteMaxxer'
+    if (-not (Test-Path (Join-Path $src 'CuteMaxxer.exe'))) { throw 'The download does not look like a CuteMaxxer build.' }
 
-    $running = Get-Process LocalMaxxer, lmx-engine -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) }
+    $running = Get-Process CuteMaxxer, LocalMaxxer, lmx-engine -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) }
     if ($running) {
-      Write-Host '  Closing the running LocalMaxxer...'
+      Write-Host '  Closing the running CuteMaxxer...'
       $running | ForEach-Object { $_.CloseMainWindow() | Out-Null }
       Start-Sleep -Seconds 3
       $running | Where-Object { -not $_.HasExited } | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -62,27 +62,27 @@ function Install-LocalMaxxer {
     if ($LASTEXITCODE -ge 8) { throw "Copying the files failed (robocopy code $LASTEXITCODE)." }
     $global:LASTEXITCODE = 0
 
-    $exe = Join-Path $dir 'LocalMaxxer.exe'
+    $exe = Join-Path $dir 'CuteMaxxer.exe'
     $ico = Join-Path $dir 'resources\app\assets\icon.ico'
     $shell = New-Object -ComObject WScript.Shell
     $places = if ($env:LMX_SHORTCUT_DIR) { @($env:LMX_SHORTCUT_DIR) } else { @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop')) }
     foreach ($p in $places) {
       New-Item -ItemType Directory -Force $p | Out-Null
-      $l = $shell.CreateShortcut((Join-Path $p 'LocalMaxxer.lnk'))
+      $l = $shell.CreateShortcut((Join-Path $p 'CuteMaxxer.lnk'))
       $l.TargetPath = $exe
       $l.WorkingDirectory = $dir
       $l.IconLocation = "$ico,0"
-      $l.Description = 'LocalMaxxer: fast local AI'
+      $l.Description = 'CuteMaxxer: fast local AI'
       $l.Save()
     }
-    Write-Host '  Added LocalMaxxer to the Start menu and the desktop.'
+    Write-Host '  Added CuteMaxxer to the Start menu and the desktop.'
 
     if (-not $env:LMX_SHORTCUT_DIR) {
       $ver = (Get-Content (Join-Path $dir 'resources\app\package.json') -Raw | ConvertFrom-Json).version
       $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LocalMaxxer'
       New-Item -Path $key -Force | Out-Null
       $kb = [int]((Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum).Sum / 1KB)
-      $props = @{ DisplayName = 'LocalMaxxer'; DisplayVersion = $ver; Publisher = 'LocalMaxxer contributors'; InstallLocation = $dir; DisplayIcon = $ico; UninstallString = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$dir\uninstall.ps1`"" }
+      $props = @{ DisplayName = 'CuteMaxxer'; DisplayVersion = $ver; Publisher = 'CuteMaxxer contributors'; InstallLocation = $dir; DisplayIcon = $ico; UninstallString = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$dir\uninstall.ps1`"" }
       foreach ($k in $props.Keys) { Set-ItemProperty -Path $key -Name $k -Value $props[$k] }
       foreach ($k in 'NoModify', 'NoRepair') { New-ItemProperty -Path $key -Name $k -Value 1 -PropertyType DWord -Force | Out-Null }
       New-ItemProperty -Path $key -Name 'EstimatedSize' -Value $kb -PropertyType DWord -Force | Out-Null
@@ -93,11 +93,11 @@ function Install-LocalMaxxer {
     Write-Host '  Uninstall any time from Settings > Apps.'
     Write-Host ''
     if (-not $env:LMX_NO_LAUNCH) {
-      Write-Host '  Opening LocalMaxxer...'
+      Write-Host '  Opening CuteMaxxer...'
       Start-Process $exe -WorkingDirectory $dir
     }
   } finally {
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
-Install-LocalMaxxer
+Install-CuteMaxxer

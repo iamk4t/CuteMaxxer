@@ -14,13 +14,13 @@ MOLTENVK_VERSION=1.4.2
 MOLTENVK_TAR=MoltenVK-macos.tar
 MOLTENVK_SHA256=f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
 APP_ID=org.localmaxxer.app
-NAME="LocalMaxxer-macos-$CHIP.dmg"
+NAME="CuteMaxxer-macos-$CHIP.dmg"
 SIGN="${LMX_SIGN_ID:--}"
 keychain=""
 
 [ "$(uname -s)" = Darwin ] || { echo "Run this on a Mac." >&2; exit 1; }
 version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$ROOT/app/package.json" | head -1)
-echo "Packaging LocalMaxxer $version for $KIND"
+echo "Packaging CuteMaxxer $version for $KIND"
 
 if [ -z "${LMX_SKIP_BUILD:-}" ]; then
   (cd "$ROOT/app" && npm ci --ignore-scripts && npm run build)
@@ -47,43 +47,42 @@ stage="$work/stage"
 mkdir -p "$stage" "$work/electron" "$work/moltenvk"
 ditto -x -k "$work/electron.zip" "$work/electron"
 tar -xf "$work/moltenvk.tar" -C "$work/moltenvk"
-bundle="$stage/LocalMaxxer.app"
+bundle="$stage/CuteMaxxer.app"
 mv "$work/electron/Electron.app" "$bundle"
 in="$bundle/Contents"
 res="$in/Resources"
-mv "$in/MacOS/Electron" "$in/MacOS/LocalMaxxer"
+mv "$in/MacOS/Electron" "$in/MacOS/CuteMaxxer"
 rm -rf "$res/default_app.asar" "$res/electron.icns"
 
 plist() { /usr/libexec/PlistBuddy -c "$2" "$1" >/dev/null 2>&1; }
 put() { plist "$1" "Set :$2 $3" || plist "$1" "Add :$2 string $3"; }
 info="$in/Info.plist"
-put "$info" CFBundleName LocalMaxxer
-put "$info" CFBundleDisplayName LocalMaxxer
-put "$info" CFBundleExecutable LocalMaxxer
+put "$info" CFBundleName CuteMaxxer
+put "$info" CFBundleDisplayName CuteMaxxer
+put "$info" CFBundleExecutable CuteMaxxer
 put "$info" CFBundleIdentifier "$APP_ID"
 put "$info" CFBundleIconFile icon.icns
-put "$info" CFBundleIconName LocalMaxxer
 put "$info" CFBundleShortVersionString "$version"
 put "$info" CFBundleVersion "$version"
 put "$info" LSApplicationCategoryType public.app-category.productivity
 put "$info" NSHumanReadableCopyright "LocalMaxxer contributors"
-put "$info" NSMicrophoneUsageDescription "LocalMaxxer turns your voice into text on this Mac. The recording never leaves it."
+put "$info" NSMicrophoneUsageDescription "CuteMaxxer turns your voice into text on this Mac. The recording never leaves it."
 put "$info" NSAppleEventsUsageDescription "PC Maxxer opens and controls apps when you ask it to."
-put "$info" NSDocumentsFolderUsageDescription "LocalMaxxer keeps the files the AI makes for you in Documents/LocalMaxxer."
+put "$info" NSDocumentsFolderUsageDescription "CuteMaxxer keeps the files the AI makes for you in Documents/LocalMaxxer."
 put "$info" NSDesktopFolderUsageDescription "The AI can work with files on your Desktop when you ask it to."
 put "$info" NSDownloadsFolderUsageDescription "The AI can work with files in your Downloads when you ask it to."
-for k in ElectronAsarIntegrity NSCameraUsageDescription NSBluetoothAlwaysUsageDescription NSBluetoothPeripheralUsageDescription NSAudioCaptureUsageDescription; do plist "$info" "Delete :$k" || true; done
+for k in CFBundleIconName ElectronAsarIntegrity NSCameraUsageDescription NSBluetoothAlwaysUsageDescription NSBluetoothPeripheralUsageDescription NSAudioCaptureUsageDescription; do plist "$info" "Delete :$k" || true; done
 
 for old in "$in/Frameworks/Electron Helper"*.app; do
   kind="$(basename "$old" .app)"
   kind="${kind#Electron Helper}"
-  new="$in/Frameworks/LocalMaxxer Helper$kind.app"
+  new="$in/Frameworks/CuteMaxxer Helper$kind.app"
   mv "$old" "$new"
-  mv "$new/Contents/MacOS/Electron Helper$kind" "$new/Contents/MacOS/LocalMaxxer Helper$kind"
+  mv "$new/Contents/MacOS/Electron Helper$kind" "$new/Contents/MacOS/CuteMaxxer Helper$kind"
   tail="$(printf '%s' "$kind" | tr -d ' ()' | tr '[:upper:]' '[:lower:]')"
-  put "$new/Contents/Info.plist" CFBundleName "LocalMaxxer Helper$kind"
-  put "$new/Contents/Info.plist" CFBundleDisplayName "LocalMaxxer Helper$kind"
-  put "$new/Contents/Info.plist" CFBundleExecutable "LocalMaxxer Helper$kind"
+  put "$new/Contents/Info.plist" CFBundleName "CuteMaxxer Helper$kind"
+  put "$new/Contents/Info.plist" CFBundleDisplayName "CuteMaxxer Helper$kind"
+  put "$new/Contents/Info.plist" CFBundleExecutable "CuteMaxxer Helper$kind"
   put "$new/Contents/Info.plist" CFBundleIdentifier "$APP_ID.helper${tail:+.$tail}"
 done
 
@@ -98,7 +97,6 @@ node -e '
 cp -R "$ROOT/app/dist" "$ROOT/app/ui" "$app/"
 cp "$ROOT/app/assets/icon.png" "$app/assets/"
 cp "$ROOT/app/assets/icon.icns" "$res/icon.icns"
-cp "$ROOT/app/assets/icon.car" "$res/Assets.car"
 cp "$engine" "$res/engine/lmx-engine"
 strip -x "$res/engine/lmx-engine" 2>/dev/null || true
 chmod 755 "$res/engine/lmx-engine"
@@ -138,14 +136,14 @@ if [ "$SIGN" = - ]; then echo "Signed without a certificate"; else echo "Signed 
 
 mkdir -p "$OUT"
 if [ -n "${LMX_APP_ONLY:-}" ]; then
-  rm -rf "$OUT/LocalMaxxer.app"
-  ditto "$bundle" "$OUT/LocalMaxxer.app"
-  echo "Done: $OUT/LocalMaxxer.app"
+  rm -rf "$OUT/CuteMaxxer.app"
+  ditto "$bundle" "$OUT/CuteMaxxer.app"
+  echo "Done: $OUT/CuteMaxxer.app"
   exit 0
 fi
 ln -s /Applications "$stage/Applications"
 rm -f "$OUT/$NAME"
-hdiutil create -quiet -volname LocalMaxxer -srcfolder "$stage" -fs HFS+ -format ULMO -ov "$OUT/$NAME"
+hdiutil create -quiet -volname CuteMaxxer -srcfolder "$stage" -fs HFS+ -format ULMO -ov "$OUT/$NAME"
 (cd "$OUT" && shasum -a 256 "$NAME" > "$NAME.sha256")
 echo "Done: $OUT/$NAME ($(du -m "$OUT/$NAME" | cut -f1) MB)"
 echo "SHA-256: $(cut -d' ' -f1 "$OUT/$NAME.sha256")"

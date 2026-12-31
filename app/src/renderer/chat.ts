@@ -1076,7 +1076,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     renderSideTabs();
     renderChatList();
   }
-  const lockBtn = iconBtn('lock', 'Lock LocalMaxxer now', () => void lockOrSetup(), 'side-lock');
+  const lockBtn = iconBtn('lock', 'Lock CuteMaxxer now', () => void lockOrSetup(), 'side-lock');
   const sidebar = h('aside', { class: 'sidebar' },
     h('div', { class: 'side-top' },
       sideNewBtn,
@@ -1760,7 +1760,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
         draw();
       } catch (err) {
         const name = err instanceof DOMException ? err.name : '';
-        toast(name === 'NotFoundError' ? `No microphone was found on this ${PC}. Plug one in to use voice typing.` : name === 'NotAllowedError' ? window.lmx.platform === 'win32' ? 'The microphone is blocked. Allow desktop apps to use it in Windows Settings → Privacy → Microphone.' : window.lmx.platform === 'darwin' ? 'The microphone is blocked. Allow LocalMaxxer in System Settings → Privacy & Security → Microphone.' : 'The microphone is blocked. Allow it in your sound settings.' : 'LocalMaxxer could not start the microphone.');
+        toast(name === 'NotFoundError' ? `No microphone was found on this ${PC}. Plug one in to use voice typing.` : name === 'NotAllowedError' ? window.lmx.platform === 'win32' ? 'The microphone is blocked. Allow desktop apps to use it in Windows Settings → Privacy → Microphone.' : window.lmx.platform === 'darwin' ? 'The microphone is blocked. Allow CuteMaxxer in System Settings → Privacy & Security → Microphone.' : 'The microphone is blocked. Allow it in your sound settings.' : 'CuteMaxxer could not start the microphone.');
       }
     };
     btn.addEventListener('mousedown', (e) => e.preventDefault());
@@ -2558,7 +2558,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       ),
       sec('privacy', 'lock', 'Privacy & security',
         h('div', { class: 'card set-card' },
-          setRow('App lock', store.vaultOn() ? 'On. LocalMaxxer asks for your PIN when it opens. Chats and bots are stored encrypted (AES-256, key made from your PIN with scrypt). Three wrong PINs erase everything.' : 'Ask for a PIN when LocalMaxxer opens and keep chats and jobs encrypted on disk. Three wrong PINs erase everything.', h('button', {
+          setRow('App lock', store.vaultOn() ? 'On. CuteMaxxer asks for your PIN when it opens. Chats and bots are stored encrypted (AES-256, key made from your PIN with scrypt). Three wrong PINs erase everything.' : 'Ask for a PIN when CuteMaxxer opens and keep chats and jobs encrypted on disk. Three wrong PINs erase everything.', h('button', {
             class: `switch ${store.vaultOn() ? 'on' : ''}`, role: 'switch', 'aria-checked': String(store.vaultOn()), type: 'button',
             onclick: async () => {
               if (!store.vaultOn()) {
@@ -2568,7 +2568,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
                   if (done) store.useVault(data);
                   return done;
                 });
-                if (ok) toast('App lock is on. LocalMaxxer restarts once to remove the old unencrypted copies.');
+                if (ok) toast('App lock is on. CuteMaxxer restarts once to remove the old unencrypted copies.');
               } else {
                 const ok = await askPin('Turn off the app lock', 'Enter your PIN. Chats are then stored without encryption.', async (pin) => {
                   store.flushNow();
@@ -2589,7 +2589,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
           store.vaultOn() ? setRow('Lock now', 'Closes your chats until the PIN is entered again.', h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => { store.flushNow(); window.setTimeout(() => void window.lmx.lockNow(), 450); } }, icon('lock', 14), 'Lock')) : null,
         ),
         h('div', { class: 'card set-card danger-card' },
-          setRow('Panic: erase everything', `Deletes every downloaded model, all chats and bots, the agent browser profile, settings and caches from this ${PC}, then restarts LocalMaxxer like new. Files made by AI models in your folders stay.`, h('button', { class: 'btn btn-sm btn-danger', type: 'button', disabled: answering(), onclick: () => void confirmPanic() }, icon('alert', 14), 'Erase everything')),
+          setRow('Panic: erase everything', `Deletes every downloaded model, all chats and bots, the agent browser profile, settings and caches from this ${PC}, then restarts CuteMaxxer like new. Files made by AI models in your folders stay.`, h('button', { class: 'btn btn-sm btn-danger', type: 'button', disabled: answering(), onclick: () => void confirmPanic() }, icon('alert', 14), 'Erase everything')),
         ),
       ),
       sec('look', 'palette', 'Appearance',
@@ -2718,7 +2718,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       notes.textContent = news ? upd!.notes : '';
       side.replaceChildren(...(
         stage === 'load' ? [state('', total ? `${fmt(pct)}% · ${mb(done)} of ${mb(total)} MB` : 'Downloading')]
-        : stage === 'install' ? [state('new', 'Installing. LocalMaxxer restarts by itself.')]
+        : stage === 'install' ? [state('new', 'Installing. CuteMaxxer restarts by itself.')]
         : stage === 'check' ? [h('button', { class: 'btn btn-sm btn-ghost', type: 'button', disabled: true }, h('span', { class: 'spinner-xs' }), 'Checking')]
         : error ? [state('bad', error), h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => void (upd?.newer && upd.installable ? install() : check()) }, icon('refresh', 14), 'Try again')]
         : upd?.newer && upd.asset && upd.installable ? [state('new', `Version ${upd.latest} is here`), h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: () => void install() }, icon('download', 14), `Update · ${mb(upd.asset.size)} MB`)]
@@ -2731,7 +2731,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     return h('div', { class: 'card ver' },
       h('div', { class: 'ver-row' },
         h('div', { class: 'ver-logo' }, logo(46)),
-        h('div', { class: 'ver-main' }, h('div', { class: 'ver-name' }, 'LocalMaxxer'), num),
+        h('div', { class: 'ver-main' }, h('div', { class: 'ver-name' }, 'CuteMaxxer'), num),
         side),
       notes, bar);
   }
@@ -2932,7 +2932,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
           ok ? h('span', { class: 'pcp-ok' }, 'Allowed') : h('button', { class: 'btn btn-sm', type: 'button', onclick: async () => { await window.lmx.pcPermissionAsk(kind); void recheck(); } }, label),
         );
       const body = h('div', { class: 'pcp-rows' });
-      const status = h('p', { class: 'pcp-note' }, 'After you switch LocalMaxxer on in System Settings, come back and press Check again. Already on? Switch it off and on again.');
+      const status = h('p', { class: 'pcp-note' }, 'After you switch CuteMaxxer on in System Settings, come back and press Check again. Already on? Switch it off and on again.');
       const render = (st: { accessibility: boolean; microphone: string }) => {
         body.replaceChildren(
           row('Accessibility', 'Required. Lets Qwen 4 read app windows, click and type.', st.accessibility, 'Open Settings', 'accessibility'),

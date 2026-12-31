@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 
-REPO="${LMX_REPO:-LocalMaxxer/LocalMaxxer}"
+REPO="${LMX_REPO:-iamk4t/CuteMaxxer}"
+SOURCE_REF="${LMX_SOURCE_REF:-HEAD}"
 BASE="${LMX_BASE_URL:-https://github.com/$REPO/releases/latest/download}"
 GLSLANG_VERSION=16.6.0
 NODE_VERSION=26.15.0
@@ -78,12 +79,12 @@ build_from_source() {
     src="$LMX_SRC"
   else
     say "Downloading the source..."
-    fetch "https://github.com/$REPO/archive/refs/heads/${LMX_BRANCH:-main}.tar.gz" "$tmp/src.tgz" || die "Could not download the source from https://github.com/$REPO"
+    fetch "https://api.github.com/repos/$REPO/tarball/${LMX_BRANCH:-$SOURCE_REF}" "$tmp/src.tgz" || die "Could not download the source from https://github.com/$REPO"
     mkdir -p "$tmp/src"
     tar -xzf "$tmp/src.tgz" -C "$tmp/src" --strip-components=1
     src="$tmp/src"
   fi
-  say "Building LocalMaxxer. This takes a few minutes..."
+  say "Building CuteMaxxer. This takes a few minutes..."
   if ! LMX_ROOT="$src" LMX_OUT="$tmp/out" bash "$src/scripts/package-linux.sh" >"$tmp/build.log" 2>&1; then
     tail -40 "$tmp/build.log" >&2
     die "The build failed (the end of its log is above)."
@@ -99,38 +100,38 @@ install_linux() {
   say "Unpacking..."
   mkdir -p "$tmp/x"
   tar -xzf "$pkg" -C "$tmp/x"
-  [ -x "$tmp/x/LocalMaxxer/localmaxxer" ] || die "The download does not look like a LocalMaxxer build."
-  if ! "$tmp/x/LocalMaxxer/resources/engine/lmx-engine" simulate 6.8 16 272 45 13 >/dev/null 2>"$tmp/eng.err"; then
-    die "The LocalMaxxer engine cannot run on this Linux: $(head -1 "$tmp/eng.err")
-  Update your distribution, or build from source with: curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | LMX_FROM_SOURCE=1 sh"
+  [ -x "$tmp/x/CuteMaxxer/cutemaxxer" ] || die "The download does not look like a CuteMaxxer build."
+  if ! "$tmp/x/CuteMaxxer/resources/engine/lmx-engine" simulate 6.8 16 272 45 13 >/dev/null 2>"$tmp/eng.err"; then
+    die "The CuteMaxxer engine cannot run on this Linux: $(head -1 "$tmp/eng.err")
+  Update your distribution, or build from source with: curl -fsSL https://raw.githubusercontent.com/$REPO/$SOURCE_REF/install.sh | LMX_FROM_SOURCE=1 sh"
   fi
-  if [ -e "$dir" ] && [ ! -x "$dir/localmaxxer" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
-    die "$dir already exists and is not a LocalMaxxer install. Pick another folder with LMX_INSTALL_DIR."
+  if [ -e "$dir" ] && [ ! -x "$dir/cutemaxxer" ] && [ ! -x "$dir/localmaxxer" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
+    die "$dir already exists and is not a CuteMaxxer install. Pick another folder with LMX_INSTALL_DIR."
   fi
   if pgrep -f "$dir/" >/dev/null 2>&1; then
-    say "Closing the running LocalMaxxer..."
+    say "Closing the running CuteMaxxer..."
     pkill -f "$dir/" 2>/dev/null || true
     sleep 2
     pkill -9 -f "$dir/" 2>/dev/null || true
   fi
   mkdir -p "$(dirname "$dir")"
   if [ -e "$dir.old" ]; then
-    [ -x "$dir.old/localmaxxer" ] || [ -z "${LMX_INSTALL_DIR:-}" ] || die "$dir.old is not a LocalMaxxer folder. Move it away, then try again."
+    [ -x "$dir.old/cutemaxxer" ] || [ -x "$dir.old/localmaxxer" ] || [ -z "${LMX_INSTALL_DIR:-}" ] || die "$dir.old is not a CuteMaxxer folder. Move it away, then try again."
     rm -rf "$dir.old"
   fi
   if [ -e "$dir" ]; then mv "$dir" "$dir.old"; fi
-  mv "$tmp/x/LocalMaxxer" "$dir"
+  mv "$tmp/x/CuteMaxxer" "$dir"
   rm -rf "$dir.old"
 
   flags=""
   if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = 1 ]; then
     prof=/etc/apparmor.d/localmaxxer
-    if [ -f "$prof" ] && grep -qF "\"$dir/localmaxxer\"" "$prof"; then
+    if [ -f "$prof" ] && grep -qF "\"$dir/cutemaxxer\"" "$prof"; then
       :
     elif [ -z "${LMX_NO_SUDO:-}" ] && have sudo && { [ -x /usr/sbin/apparmor_parser ] || [ -x /sbin/apparmor_parser ]; } \
       && say "Your Linux blocks app sandboxes unless AppArmor has a rule for the app (VS Code and Chrome use the same rule)." \
-      && ask "Add that rule for LocalMaxxer now? It asks for your password once."; then
-      printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\nprofile localmaxxer "%s/localmaxxer" flags=(unconfined) {\n  userns,\n\n  include if exists <local/localmaxxer>\n}\n' "$dir" >"$tmp/aa"
+      && ask "Add that rule for CuteMaxxer now? It asks for your password once."; then
+      printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\nprofile localmaxxer "%s/cutemaxxer" flags=(unconfined) {\n  userns,\n\n  include if exists <local/localmaxxer>\n}\n' "$dir" >"$tmp/aa"
       if sudo install -m 644 "$tmp/aa" "$prof" && sudo apparmor_parser -r "$prof"; then
         say "Added the AppArmor rule."
       else
@@ -140,13 +141,16 @@ install_linux() {
       flags=" --no-sandbox"
     fi
     if [ -n "$flags" ]; then
-      warn "LocalMaxxer will run without Chromium's sandbox. Run this installer again and allow the AppArmor rule to turn it on."
+      warn "CuteMaxxer will run without Chromium's sandbox. Run this installer again and allow the AppArmor rule to turn it on."
     fi
   fi
 
   mkdir -p "$bin"
-  printf '#!/bin/sh\nexec "%s/localmaxxer"%s ${DISPLAY:+--ozone-platform=x11} "$@"\n' "$dir" "$flags" >"$bin/localmaxxer"
+  printf '#!/bin/sh\nexec "%s/cutemaxxer"%s ${DISPLAY:+--ozone-platform=x11} "$@"\n' "$dir" "$flags" >"$bin/localmaxxer"
   chmod 755 "$bin/localmaxxer"
+  if [ ! -e "$bin/cutemaxxer" ] && [ ! -L "$bin/cutemaxxer" ]; then
+    ln -s localmaxxer "$bin/cutemaxxer"
+  fi
   icons="$share/icons/hicolor/256x256/apps"
   apps="$share/applications"
   mkdir -p "$icons" "$apps"
@@ -154,14 +158,14 @@ install_linux() {
   cat >"$apps/localmaxxer.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=LocalMaxxer
+Name=CuteMaxxer
 GenericName=Local AI
 Comment=Fast local AI for 8 GB GPUs
 Exec="$bin/localmaxxer" %U
 Icon=$icons/localmaxxer.png
 Terminal=false
 Categories=Development;Utility;
-StartupWMClass=LocalMaxxer
+StartupWMClass=CuteMaxxer
 EOF
   have update-desktop-database && update-desktop-database "$apps" >/dev/null 2>&1 || true
   desk="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
@@ -171,9 +175,9 @@ EOF
     chmod 755 "$desk/localmaxxer.desktop"
     have gio && gio set "$desk/localmaxxer.desktop" metadata::trusted true >/dev/null 2>&1 || true
   fi
-  say "Added LocalMaxxer to the app menu and the desktop."
+  say "Added CuteMaxxer to the app menu and the desktop."
 
-  missing="$(ldd "$dir/localmaxxer" 2>/dev/null | awk '/not found/{print $1}' | tr '\n' ' ')"
+  missing="$(ldd "$dir/cutemaxxer" 2>/dev/null | awk '/not found/{print $1}' | tr '\n' ' ')"
   if [ -n "$missing" ]; then
     warn "Some system libraries the app needs are missing: $missing"
     warn "Install them with your package manager (they come with any desktop Linux)."
@@ -181,24 +185,24 @@ EOF
 
   echo
   printf '  \033[32mInstalled to %s\033[0m\n' "$dir"
-  say "Open it from the app menu, the desktop icon, or the localmaxxer command."
+  say "Open it from the app menu, the desktop icon, or the cutemaxxer command."
   case ":$PATH:" in *":$bin:"*) ;; *) note "(~/.local/bin is not on your PATH yet; it will be after you log in again.)" ;; esac
   say "Uninstall any time with: sh \"$dir/uninstall.sh\""
   echo
   if [ -z "${LMX_NO_LAUNCH:-}" ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
-    say "Opening LocalMaxxer..."
+    say "Opening CuteMaxxer..."
     (cd "$HOME" && nohup "$bin/localmaxxer" >/dev/null 2>&1 &)
   fi
 }
 
 install_macos() {
   if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ]; then chip=arm64; kind="Apple Silicon"; else chip=x64; kind="an Intel processor"; fi
-  [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 13 ] || die "LocalMaxxer needs macOS 13 or newer. Update macOS, then try again."
+  [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 13 ] || die "CuteMaxxer needs macOS 13 or newer. Update macOS, then try again."
   say "Detected a Mac with $kind."
   tmp="$(mktemp -d)"
   trap 'hdiutil detach -quiet "$tmp/vol" 2>/dev/null; rm -rf "$tmp"' EXIT
   trap 'exit 130' INT TERM
-  asset="LocalMaxxer-macos-$chip.dmg"
+  asset="CuteMaxxer-macos-$chip.dmg"
   pkg="$tmp/$asset"
   if [ -n "${LMX_DMG:-}" ]; then
     [ -f "$LMX_DMG" ] || die "$LMX_DMG does not exist."
@@ -206,7 +210,7 @@ install_macos() {
     if [ -f "$LMX_DMG.sha256" ]; then cp "$LMX_DMG.sha256" "$tmp/sum"; fi
   else
     say "Downloading the latest release..."
-    fetch "$BASE/$asset" "$pkg" || die "Could not download LocalMaxxer. Check your connection, then try again."
+    fetch "$BASE/$asset" "$pkg" || die "Could not download CuteMaxxer. Check your connection, then try again."
     fetch "$BASE/$asset.sha256" "$tmp/sum" || die "Could not download the checksum. Nothing was installed."
   fi
   if [ -f "$tmp/sum" ]; then
@@ -216,32 +220,36 @@ install_macos() {
   mkdir -p "$tmp/vol"
   hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/vol" "$pkg" || die "The download could not be opened."
   ours() { [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null)" = org.localmaxxer.app ]; }
-  ours "$tmp/vol/LocalMaxxer.app" || die "The download does not look like LocalMaxxer."
-  dest="${LMX_INSTALL_DIR:-/Applications/LocalMaxxer.app}"
-  if [ -z "${LMX_INSTALL_DIR:-}" ] && [ ! -w /Applications ]; then dest="$HOME/Applications/LocalMaxxer.app"; fi
+  ours "$tmp/vol/CuteMaxxer.app" || die "The download does not look like CuteMaxxer."
+  dest="${LMX_INSTALL_DIR:-/Applications/CuteMaxxer.app}"
+  if [ -z "${LMX_INSTALL_DIR:-}" ] && [ ! -w /Applications ]; then dest="$HOME/Applications/CuteMaxxer.app"; fi
   mkdir -p "$(dirname "$dest")"
-  if [ -e "$dest" ] && ! ours "$dest"; then die "$dest already exists and is not LocalMaxxer. Move it away, then try again."; fi
-  say "Installing..."
-  ditto "$tmp/vol/LocalMaxxer.app" "$tmp/LocalMaxxer.app"
-  if pgrep -f "$dest/Contents/" >/dev/null 2>&1; then
-    say "Closing the running LocalMaxxer..."
-    pkill -f "$dest/Contents/" 2>/dev/null || true
-    sleep 2
-    pkill -9 -f "$dest/Contents/" 2>/dev/null || true
+  if [ -e "$dest" ] && ! ours "$dest"; then die "$dest already exists and is not CuteMaxxer. Move it away, then try again."; fi
+  previous="$dest"
+  if [ -z "${LMX_INSTALL_DIR:-}" ] && [ ! -e "$dest" ] && ours "$(dirname "$dest")/LocalMaxxer.app"; then
+    previous="$(dirname "$dest")/LocalMaxxer.app"
   fi
-  if [ -e "$dest" ]; then mv "$dest" "$tmp/old.app"; fi
-  mv "$tmp/LocalMaxxer.app" "$dest" || { [ -e "$tmp/old.app" ] && mv "$tmp/old.app" "$dest"; die "Could not write to $(dirname "$dest")."; }
+  say "Installing..."
+  ditto "$tmp/vol/CuteMaxxer.app" "$tmp/CuteMaxxer.app"
+  if pgrep -f "$previous/Contents/" >/dev/null 2>&1; then
+    say "Closing the running CuteMaxxer..."
+    pkill -f "$previous/Contents/" 2>/dev/null || true
+    sleep 2
+    pkill -9 -f "$previous/Contents/" 2>/dev/null || true
+  fi
+  if [ -e "$previous" ]; then mv "$previous" "$tmp/old.app"; fi
+  mv "$tmp/CuteMaxxer.app" "$dest" || { [ -e "$tmp/old.app" ] && mv "$tmp/old.app" "$previous"; die "Could not write to $(dirname "$dest")."; }
   echo
   printf '  \033[32mInstalled to %s\033[0m\n' "$dest"
   say "Uninstall any time with: bash \"$dest/Contents/Resources/uninstall.sh\""
   echo
   if [ -z "${LMX_NO_LAUNCH:-}" ]; then
-    say "Opening LocalMaxxer..."
+    say "Opening CuteMaxxer..."
     open "$dest" || true
   fi
 }
 
-printf '\n  \033[33mLocalMaxxer\033[0m  fast local AI for 8 GB GPUs\n\n'
+printf '\n  \033[95mCuteMaxxer\033[0m  fast local AI for 8 GB GPUs\n\n'
 
 os="$(uname -s)"
 arch="$(uname -m)"
@@ -252,20 +260,20 @@ case "$os" in
     install_macos
     exit 0 ;;
   *) die "This installer is for Linux. On Windows, run this in PowerShell:
-    irm https://raw.githubusercontent.com/$REPO/main/install.ps1 | iex" ;;
+    irm https://raw.githubusercontent.com/$REPO/$SOURCE_REF/install.ps1 | iex" ;;
 esac
-asset="LocalMaxxer-linux-$arch.tar.gz"
+asset="CuteMaxxer-linux-$arch.tar.gz"
 say "Detected Linux ($arch)."
 
 if [ "$arch" != x64 ] && [ -z "${LMX_TARBALL:-}" ]; then
-  die "ARM Linux is not supported yet: LocalMaxxer's engine currently needs an Intel or AMD x86-64 CPU with AVX2."
+  die "ARM Linux is not supported yet: CuteMaxxer's engine currently needs an Intel or AMD x86-64 CPU with AVX2."
 fi
 
-grep -qw avx2 /proc/cpuinfo || die "Your CPU has no AVX2. LocalMaxxer needs an Intel Core 4th gen (Haswell) or newer, or any AMD Ryzen."
+grep -qw avx2 /proc/cpuinfo || die "Your CPU has no AVX2. CuteMaxxer needs an Intel Core 4th gen (Haswell) or newer, or any AMD Ryzen."
 glibc="$(ldd --version 2>&1 | head -1 | grep -oE '[0-9]+\.[0-9]+$' || true)"
-[ -n "$glibc" ] || die "LocalMaxxer needs a glibc-based Linux (Ubuntu, Debian, Fedora, Arch, openSUSE and most others). Alpine is not supported."
+[ -n "$glibc" ] || die "CuteMaxxer needs a glibc-based Linux (Ubuntu, Debian, Fedora, Arch, openSUSE and most others). Alpine is not supported."
 if [ "$(printf '%s\n2.35\n' "$glibc" | sort -V | head -1)" != 2.35 ]; then
-  die "Your Linux is too old (glibc $glibc). LocalMaxxer needs glibc 2.35 or newer: Ubuntu 22.04+, Debian 12+, Fedora 36+."
+  die "Your Linux is too old (glibc $glibc). CuteMaxxer needs glibc 2.35 or newer: Ubuntu 22.04+, Debian 12+, Fedora 36+."
 fi
 vk=no
 for d in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib /lib/x86_64-linux-gnu; do
@@ -276,7 +284,7 @@ for d in /usr/share/vulkan/icd.d /etc/vulkan/icd.d /usr/local/share/vulkan/icd.d
   if ls "$d"/*.json >/dev/null 2>&1; then icd=yes; fi
 done
 if [ "$vk" = no ] || [ "$icd" = no ]; then
-  warn "No Vulkan driver found. LocalMaxxer needs one to use your GPU. Install it with:"
+  warn "No Vulkan driver found. CuteMaxxer needs one to use your GPU. Install it with:"
   if have apt-get; then warn "  sudo apt install libvulkan1 mesa-vulkan-drivers"
   elif have dnf; then warn "  sudo dnf install vulkan-loader mesa-vulkan-drivers"
   elif have pacman; then warn "  sudo pacman -S vulkan-icd-loader vulkan-radeon   (Intel: vulkan-intel)"
@@ -300,7 +308,7 @@ if [ -n "${LMX_TARBALL:-}" ]; then
   local_pkg=1
   say "Installing from $LMX_TARBALL"
 elif [ "$PAYLOAD_BYTES" -gt 0 ] && [ -z "${LMX_FROM_SOURCE:-}" ]; then
-  [ -f "$0" ] || die "Run this installer with: sh LocalMaxxer-linux-x64.run"
+  [ -f "$0" ] || die "Run this installer with: sh CuteMaxxer-linux-x64.run"
   [ "$(wc -c <"$0")" -gt "$PAYLOAD_BYTES" ] || die "This installer file is incomplete. Download it again."
   say "Checking the installer file..."
   tail -c "$PAYLOAD_BYTES" "$0" >"$pkg"

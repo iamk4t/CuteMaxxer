@@ -1,17 +1,19 @@
 #!/bin/sh
 set -u
-printf '\n  Uninstalling LocalMaxxer...\n'
+printf '\n  Uninstalling CuteMaxxer...\n'
 say() { printf '  %s\n' "$*"; }
 
 share="${XDG_DATA_HOME:-$HOME/.local/share}"
 dir="${LMX_INSTALL_DIR:-$share/LocalMaxxer/app}"
-if [ -x "$dir/localmaxxer" ] && [ -d "$dir/resources/app" ]; then
+if [ -x "$dir/cutemaxxer" ] && [ -d "$dir/resources/app" ]; then
   pkill -f "$dir/" 2>/dev/null || true
   sleep 1
   rm -rf "$dir"
 elif [ -e "$dir" ]; then
-  say "$dir is not a LocalMaxxer install, so it was left alone."
+  say "$dir is not a CuteMaxxer install, so it was left alone."
 fi
+alias="$HOME/.local/bin/cutemaxxer"
+if [ -L "$alias" ] && [ "$(readlink "$alias")" = localmaxxer ]; then rm -f "$alias"; fi
 rm -f "$HOME/.local/bin/localmaxxer" "$share/applications/localmaxxer.desktop" "$share/icons/hicolor/256x256/apps/localmaxxer.png"
 desk="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
 rm -f "$desk/localmaxxer.desktop"
@@ -93,5 +95,5 @@ case "$answer" in
     say 'Deleted models, chats and settings.' ;;
   *) [ -n "$found" ] && say 'Kept them. Reinstalling picks them up again.' ;;
 esac
-say 'LocalMaxxer was removed.'
+say 'CuteMaxxer was removed.'
 echo

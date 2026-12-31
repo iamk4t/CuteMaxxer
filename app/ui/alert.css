@@ -1,5 +1,5 @@
-:root { --slab: #403e3a; --slab2: #2f2d2a; --edge: #171614; --lit: rgba(255, 255, 255, 0.16); --chip: rgba(255, 255, 255, 0.08); --top: #242321; --low: #1b1a19; --shine: rgba(255, 255, 255, 0.07); --row: rgba(255, 255, 255, 0.035); --bg: #141413; --card: #1e1d1c; --field: #151514; --line: #34332f; --text: #ecebe8; --soft: #d3d1cb; --muted: #8d8b85; --accent: #ff6a14; --accent-text: #ff8a3d; --on: #141413; --hover: #2a2927; color-scheme: dark; }
-:root[data-theme="light"] { --slab: #ffffff; --slab2: #f4f4f4; --edge: #c9c9c9; --lit: #ffffff; --chip: #f0f0f0; --top: #ffffff; --low: #ffffff; --shine: transparent; --row: #ffffff; --bg: #ffffff; --card: #ffffff; --field: #ffffff; --line: #dcdcdc; --text: #0f0f0f; --soft: #1f1f1f; --muted: #6b6b6b; --accent-text: #c4500f; --hover: #f4f4f4; color-scheme: light; }
+:root { --slab: #403e3a; --slab2: #2f2d2a; --edge: #171614; --lit: rgba(255, 255, 255, 0.16); --chip: rgba(255, 255, 255, 0.08); --top: #382432; --low: #281923; --shine: rgba(255, 255, 255, 0.07); --row: rgba(255, 255, 255, 0.035); --bg: #22151d; --card: #2f1e2a; --field: #281923; --line: #34332f; --text: #ecebe8; --soft: #d3d1cb; --muted: #8d8b85; --accent: #ff69a6; --accent-text: #ffa1c7; --on: #141413; --hover: #2a2927; color-scheme: dark; }
+:root[data-theme="light"] { --slab: #ffffff; --slab2: #f4f4f4; --edge: #c9c9c9; --lit: #ffffff; --chip: #f0f0f0; --top: #ffffff; --low: #ffffff; --shine: transparent; --row: #ffffff; --bg: #fff3f8; --card: #fff7fb; --field: #ffffff; --line: #efd5e2; --text: #0f0f0f; --soft: #1f1f1f; --muted: #6b6b6b; --accent-text: #a91d60; --hover: #f4f4f4; color-scheme: light; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 .bf { display: block; flex: none; color: var(--text); overflow: visible; }
@@ -11,9 +11,9 @@ html, body { height: 100%; margin: 0; }
 @keyframes al-tilt { 0%, 60%, 100% { transform: none; } 75%, 90% { transform: rotate(-9deg); } }
 body { background: transparent; color: var(--text); font: 15.5px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; user-select: none; }
 .al-flash, .al-cover { position: fixed; inset: 0; }
-.al-flash { background: #ee6a1f; }
+.al-flash { background: #ff69a6; }
 .al-cover { display: flex; flex-direction: column; align-items: center; background: var(--bg); }
-.al-cover::before { content: ""; position: absolute; inset: 0; background: radial-gradient(48% 42% at 50% 40%, rgba(255, 106, 20, 0.13), transparent 72%); pointer-events: none; }
+.al-cover::before { content: ""; position: absolute; inset: 0; background: radial-gradient(48% 42% at 50% 40%, rgba(255, 105, 166, 0.13), transparent 72%); pointer-events: none; }
 .al-brand { position: absolute; top: 40px; right: 46px; }
 .al-middle { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; width: min(1080px, 88vw); min-height: 0; padding-top: 5vh; }
 .al-room { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 0; padding: 1vh 0 2vh; }
@@ -32,7 +32,7 @@ body { background: transparent; color: var(--text); font: 15.5px/1.6 "Segoe UI",
 .al-text.small { max-width: 860px; font-size: clamp(17px, 2vh, 23px); padding: 10px 28px 18px 4px; line-height: 1.55; text-align: left; text-wrap: pretty; -webkit-mask: linear-gradient(#000, #000) 100% 0 / 16px 100% no-repeat, linear-gradient(transparent, #000 16px, #000 calc(100% - 34px), transparent) 0 0 / calc(100% - 16px) 100% no-repeat; mask: linear-gradient(#000, #000) 100% 0 / 16px 100% no-repeat, linear-gradient(transparent, #000 16px, #000 calc(100% - 34px), transparent) 0 0 / calc(100% - 16px) 100% no-repeat; }
 .al-text ul, .al-text ol { display: grid; gap: 10px; width: 100%; list-style: none; text-align: left; }
 .al-text li { position: relative; counter-increment: n; padding: 0.5em 1em 0.52em 3.1em; border: 1px solid var(--line); border-radius: 0.62em; background: var(--row); line-height: 1.3; }
-.al-text li::before { content: counter(n); position: absolute; top: 0.38em; left: 0.62em; display: grid; place-items: center; width: 1.72em; height: 1.55em; border-radius: 0.44em; background: rgba(255, 106, 20, 0.17); color: var(--accent-text); font-size: 0.94em; font-weight: 650; }
+.al-text li::before { content: counter(n); position: absolute; top: 0.38em; left: 0.62em; display: grid; place-items: center; width: 1.72em; height: 1.55em; border-radius: 0.44em; background: rgba(255, 105, 166, 0.17); color: var(--accent-text); font-size: 0.94em; font-weight: 650; }
 .al-text ul > li { padding-left: 2.1em; }
 .al-text ul > li::before { content: ""; top: 0.82em; left: 0.95em; width: 0.42em; height: 0.42em; border-radius: 50%; background: var(--accent); }
 .al-text > :last-child { margin-bottom: 0; }

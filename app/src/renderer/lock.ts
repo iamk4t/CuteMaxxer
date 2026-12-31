@@ -81,7 +81,7 @@ export function lockScreen(root: HTMLElement, max: number, fails: number): Promi
   return new Promise((resolve) => {
     const left = max - fails;
     const pad = pinPad({
-      title: 'LocalMaxxer is locked',
+      title: 'CuteMaxxer is locked',
       sub: left < max ? `${left} ${left === 1 ? 'try' : 'tries'} left before everything on this ${PC} is erased.` : 'Enter your PIN to open your chats and bots.',
       onSubmit: async (pin) => {
         const r = await window.lmx.unlock(pin);
@@ -92,7 +92,7 @@ export function lockScreen(root: HTMLElement, max: number, fails: number): Promi
         }
         if (r.wipe) {
           pad.destroy();
-          root.replaceChildren(h('div', { class: 'lock-screen' }, h('div', { class: 'pin' }, h('div', { class: 'pin-title' }, 'Erasing everything'), h('div', { class: 'pin-sub' }, 'Too many wrong PINs. LocalMaxxer is deleting its models, chats and caches, then it restarts fresh.'), h('span', { class: 'spinner-sm' }))));
+          root.replaceChildren(h('div', { class: 'lock-screen' }, h('div', { class: 'pin' }, h('div', { class: 'pin-title' }, 'Erasing everything'), h('div', { class: 'pin-sub' }, 'Too many wrong PINs. CuteMaxxer is deleting its models, chats and caches, then it restarts fresh.'), h('span', { class: 'spinner-sm' }))));
           return null;
         }
         return `Wrong PIN. ${r.left} ${r.left === 1 ? 'try' : 'tries'} left before everything is erased.`;
@@ -202,7 +202,7 @@ export function confirmPanic(): Promise<boolean> {
       h('div', { class: 'modal-body panic-body' },
         h('div', { class: 'panic-ic' }, icon('alert', 22)),
         h('div', { class: 'pin-title' }, 'Erase everything?'),
-        h('div', { class: 'panic-text' }, `This deletes all downloaded models, every chat and job, the agent browser profile with its logins, your settings and all caches from this ${PC}. LocalMaxxer then restarts like new. Files made by AI models in your folders stay. This cannot be undone.`),
+        h('div', { class: 'panic-text' }, `This deletes all downloaded models, every chat and job, the agent browser profile with its logins, your settings and all caches from this ${PC}. CuteMaxxer then restarts like new. Files made by AI models in your folders stay. This cannot be undone.`),
         btn,
       ),
       () => {

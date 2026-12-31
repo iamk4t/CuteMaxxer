@@ -114,4 +114,4 @@ export function nameRow(): HTMLElement {
   return el;
 }
 
-export const nameNote = `It stays on this ${PC}. LocalMaxxer only uses it to greet you.`;
+export const nameNote = `It stays on this ${PC}. CuteMaxxer only uses it to greet you.`;

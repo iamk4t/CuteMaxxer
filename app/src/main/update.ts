@@ -15,9 +15,9 @@ export interface UpdateInfo {
   error?: string;
 }
 
-const SETUP = 'LocalMaxxer-Win64-Setup.exe';
+const SETUP = 'CuteMaxxer-Win64-Setup.exe';
 
-const ASSET: Record<string, string> = { win32: 'LocalMaxxer-windows-x64.zip', linux: `LocalMaxxer-linux-${process.arch}.run`, darwin: `LocalMaxxer-macos-${process.arch}.dmg` };
+const ASSET: Record<string, string> = { win32: 'CuteMaxxer-windows-x64.zip', linux: `CuteMaxxer-linux-${process.arch}.run`, darwin: `CuteMaxxer-macos-${process.arch}.dmg` };
 
 function pkg(): { version: string; updateRepo?: string } {
   try {
@@ -58,7 +58,7 @@ function canInstall(): boolean {
       return false;
     }
   }
-  if (process.platform !== 'linux' || path.basename(process.execPath) !== 'localmaxxer') return false;
+  if (process.platform !== 'linux' || path.basename(process.execPath) !== 'cutemaxxer') return false;
   try {
     fs.accessSync(root, fs.constants.W_OK);
     fs.accessSync(path.dirname(root), fs.constants.W_OK);
@@ -134,11 +134,11 @@ export async function installUpdate(info: UpdateInfo, progress: (done: number, t
       'for i in $(seq 1 100); do kill -0 "$4" 2>/dev/null || break; sleep 0.3; done',
       'put() {',
       '  mkdir -p "$vol" && hdiutil attach -quiet -nobrowse -readonly -mountpoint "$vol" "$dmg" || return 1',
-      '  new="$vol/LocalMaxxer.app"',
+      '  new="$vol/CuteMaxxer.app"',
       '  [ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$new/Contents/Info.plist")" = org.localmaxxer.app ] && codesign --verify --deep --strict "$new" || return 1',
-      '  ditto "$new" "$work/LocalMaxxer.app" || return 1',
+      '  ditto "$new" "$work/CuteMaxxer.app" || return 1',
       '  mv "$app" "$work/old.app" || return 1',
-      '  mv "$work/LocalMaxxer.app" "$app" || { mv "$work/old.app" "$app"; return 1; }',
+      '  mv "$work/CuteMaxxer.app" "$app" || { mv "$work/old.app" "$app"; return 1; }',
       '}',
       'put; hdiutil detach -quiet "$vol" 2>/dev/null',
       'open "$app"; rm -rf "$work"',
@@ -154,7 +154,7 @@ export async function installUpdate(info: UpdateInfo, progress: (done: number, t
     'while (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }',
     '$stage = Join-Path (Split-Path $Zip) "stage"',
     'Expand-Archive -LiteralPath $Zip -DestinationPath $stage -Force',
-    '$src = Join-Path $stage "LocalMaxxer"',
+    '$src = Join-Path $stage "CuteMaxxer"',
     'if (-not (Test-Path $src)) { $src = $stage }',
     'robocopy $src $Root /MIR /XD models /XF unins000.exe unins000.dat /R:3 /W:1 /NFL /NDL /NJH /NJS | Out-Null',
     'Start-Process -FilePath $Exe',

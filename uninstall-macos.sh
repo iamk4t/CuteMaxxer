@@ -1,12 +1,12 @@
 #!/bin/bash
 set -u
-printf '\n  Uninstalling LocalMaxxer...\n'
+printf '\n  Uninstalling CuteMaxxer...\n'
 say() { printf '  %s\n' "$*"; }
 
 data="$HOME/Library/Application Support/LocalMaxxer"
 models="$data/models"
-app="${LMX_INSTALL_DIR:-/Applications/LocalMaxxer.app}"
-[ -e "$app" ] || [ -n "${LMX_INSTALL_DIR:-}" ] || app="$HOME/Applications/LocalMaxxer.app"
+app="${LMX_INSTALL_DIR:-/Applications/CuteMaxxer.app}"
+[ -e "$app" ] || [ -n "${LMX_INSTALL_DIR:-}" ] || app="$HOME/Applications/CuteMaxxer.app"
 
 is_app() { [ -d "$1" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null)" = org.localmaxxer.app ]; }
 ours() {
@@ -61,7 +61,7 @@ fi
 
 if is_app "$app"; then
   if pgrep -f "$app/Contents/" >/dev/null 2>&1; then
-    say 'Closing LocalMaxxer...'
+    say 'Closing CuteMaxxer...'
     pkill -f "$app/Contents/" 2>/dev/null
     sleep 2
     pkill -9 -f "$app/Contents/" 2>/dev/null
@@ -69,7 +69,7 @@ if is_app "$app"; then
   rm -rf "$app" 2>/dev/null
   if [ -e "$app" ]; then say "Could not remove $app. Drag it to the Trash."; else say "Removed $app"; fi
 elif [ -e "$app" ]; then
-  say "$app is not LocalMaxxer, so it was left alone."
+  say "$app is not CuteMaxxer, so it was left alone."
 fi
 
 loaded="$(model_dirs "$models"; [ -n "$custom" ] && model_dirs "$custom")"
@@ -97,8 +97,8 @@ case "$answer" in
     rm -f "$HOME/Library/Application Support/localmaxxer-panic.json" "$HOME/Library/Preferences/org.localmaxxer.app.plist"
     rm -rf "$HOME/Library/Caches/org.localmaxxer.app" "$HOME/Library/Saved Application State/org.localmaxxer.app.savedState" "$HOME/Library/HTTPStorages/org.localmaxxer.app"
     say 'Deleted models, chats and settings.'
-    [ -d "$models" ] && say "Files that are not from LocalMaxxer were kept in $models" ;;
+    [ -d "$models" ] && say "Files that are not from CuteMaxxer were kept in $models" ;;
   *) [ -n "$found" ] && say 'Kept them. Reinstalling picks them up again.' ;;
 esac
-say 'LocalMaxxer was removed.'
+say 'CuteMaxxer was removed.'
 echo

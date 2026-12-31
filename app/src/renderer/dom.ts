@@ -140,14 +140,14 @@ export function icon(name: keyof typeof ICONS | string, size = 18): SVGElement {
   return s;
 }
 
-export const LOGO_ORANGE = '#EE6A1F';
-export const LOGO_L = 'M12.5 17H18.5V41H27.5V47H12.5Z';
+export const LOGO_PINK = '#FF69A6';
+export const LOGO_C = 'M27.5 17V23H19V41H27.5V47H16A3 3 0 0 1 13 44V20A3 3 0 0 1 16 17Z';
 export const LOGO_M = 'M30.5 47V17H36.5L41 29L45.5 17H51.5V47H46V29.5L43 38H39L36 29.5V47Z';
 
 export function logo(size = 32): SVGElement {
-  const s = svgEl('svg', { viewBox: '0 0 64 64', width: size, height: size, class: 'logo', role: 'img', 'aria-label': 'LocalMaxxer' });
-  s.appendChild(svgEl('rect', { x: 2, y: 2, width: 60, height: 60, rx: 14, fill: LOGO_ORANGE }));
-  s.appendChild(svgEl('path', { d: LOGO_L, fill: '#141413' }));
+  const s = svgEl('svg', { viewBox: '0 0 64 64', width: size, height: size, class: 'logo', role: 'img', 'aria-label': 'CuteMaxxer' });
+  s.appendChild(svgEl('rect', { x: 2, y: 2, width: 60, height: 60, rx: 14, fill: LOGO_PINK }));
+  s.appendChild(svgEl('path', { d: LOGO_C, fill: '#141413' }));
   s.appendChild(svgEl('path', { d: LOGO_M, fill: '#141413' }));
   return s;
 }
@@ -156,8 +156,8 @@ const SPARKS = ['M75 44l3.4-2.6-.4 3.4 3.6-2.4', 'M76 57l3-1.6-.9 3.2 2.6-.4', '
 
 export function turboMark(size = 20): SVGElement {
   const s = svgEl('svg', { viewBox: '0 0 76 76', width: size, height: size, class: 'turbo-mark', 'aria-hidden': 'true' });
-  s.appendChild(svgEl('rect', { x: 2, y: 2, width: 60, height: 60, rx: 14, fill: LOGO_ORANGE }));
-  s.appendChild(svgEl('path', { d: LOGO_L, fill: '#141413' }));
+  s.appendChild(svgEl('rect', { x: 2, y: 2, width: 60, height: 60, rx: 14, fill: LOGO_PINK }));
+  s.appendChild(svgEl('path', { d: LOGO_C, fill: '#141413' }));
   s.appendChild(svgEl('path', { d: LOGO_M, fill: '#141413' }));
   s.appendChild(svgEl('path', { class: 'tm-bolt', d: 'M64.8 37L48 57.8H58.4L54.4 72.2L72.8 49.8H62.4Z' }));
   SPARKS.forEach((d, i) => {
@@ -171,7 +171,7 @@ export function turboMark(size = 20): SVGElement {
 
 export function pcMark(size = 18): SVGElement {
   const s = svgEl('svg', { viewBox: '0 0 24 24', width: size, height: size, class: 'pc-mark', 'aria-hidden': 'true' });
-  s.appendChild(svgEl('rect', { x: 2, y: 3.5, width: 20, height: 13.5, rx: 2.6, fill: '#ff6a14' }));
+  s.appendChild(svgEl('rect', { x: 2, y: 3.5, width: 20, height: 13.5, rx: 2.6, fill: '#ff69a6' }));
   s.appendChild(svgEl('path', { d: 'M8 21h8M12 17v4', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round' }));
   s.appendChild(svgEl('path', { d: 'M16.05 6.2L12.62 14.3L11.69 10.56L7.95 11.48Z', fill: '#141413', stroke: '#141413', 'stroke-width': 1.1, 'stroke-linejoin': 'round' }));
   return s;

@@ -1,4 +1,4 @@
-import { LOGO_L, LOGO_M, LOGO_ORANGE, h, icon } from './dom.js';
+import { LOGO_C, LOGO_M, LOGO_PINK, h, icon } from './dom.js';
 import * as store from './store.js';
 import { overButtons } from './cover.js';
 import { M4, Skin, Stage3D, V3, at, ball, block, clamp, coil, lathe, limb, mix, move, outBack, outCubic, paint, pillow, ring, round, size, slant, smooth, span, spot, tile, tube, turn } from './stage3d.js';
@@ -42,14 +42,14 @@ function build(s: Stage3D, font: string) {
     const spoke = (v: number) => ((225 - v * 2.7) * PI) / 180;
     c.lineCap = 'round';
     c.lineWidth = 16;
-    c.strokeStyle = '#ff6a14';
+    c.strokeStyle = '#ff69a6';
     c.beginPath();
     c.arc(0, 0, 470, -spoke(80), -spoke(100));
     c.stroke();
     for (let v = 0; v <= 100; v += 2) {
       const [a, big] = [spoke(v), v % 10 === 0];
       c.lineWidth = big ? 7 : 3;
-      c.strokeStyle = v >= 80 ? '#ff6a14' : ink;
+      c.strokeStyle = v >= 80 ? '#ff69a6' : ink;
       c.globalAlpha = big ? 1 : 0.45;
       c.beginPath();
       c.moveTo(Math.cos(a) * 446, -Math.sin(a) * 446);
@@ -62,7 +62,7 @@ function build(s: Stage3D, font: string) {
     c.textBaseline = 'middle';
     for (let v = 0; v <= 100; v += 20) {
       const a = spoke(v);
-      c.fillStyle = v >= 80 ? '#ff6a14' : ink;
+      c.fillStyle = v >= 80 ? '#ff69a6' : ink;
       c.fillText(String(v), Math.cos(a) * 356, -Math.sin(a) * 356);
     }
   });
@@ -77,7 +77,7 @@ function build(s: Stage3D, font: string) {
     mark: s.label(1024, 1024, (c) => {
       c.scale(16, 16);
       c.fillStyle = '#141413';
-      c.fill(new Path2D(LOGO_L));
+      c.fill(new Path2D(LOGO_C));
       c.fill(new Path2D(LOGO_M));
     }),
     eye: s.mesh(lathe([...Array.from({ length: 13 }, (_, i): [number, number] => [Math.cos(-PI / 2 + (i / 12) * (PI / 2)), -1.1 + Math.sin(-PI / 2 + (i / 12) * (PI / 2))]), ...Array.from({ length: 13 }, (_, i): [number, number] => [Math.cos((i / 12) * (PI / 2)), 1.1 + Math.sin((i / 12) * (PI / 2))])], 24)),
@@ -264,11 +264,11 @@ export function playLaunch(): void {
   const white = paint('#f4f2ec');
   const coal = paint('#1c1b19');
   const orange = paint('#ff5c08');
-  const hot = paint('#ff6a14');
+  const hot = paint('#ff69a6');
   const steel: Skin = { color: paint('#cfccc4'), metal: 1, rough: 0.24 };
   const dark: Skin = { color: paint('#26241f'), rough: 0.36, coat: 0.7 };
 
-  const brand = paint(LOGO_ORANGE);
+  const brand = paint(LOGO_PINK);
   function mascot(m: M4, yaw: number, pitch: number, puff = 1) {
     const g = at(m, turn('y', yaw), turn('x', pitch), size(puff));
     s!.add(kit!.back, at(g, move(0, 0, -0.05)), { color: day() ? coal : paint('#0f0e0d'), rough: 0.55, coat: 0.3 });

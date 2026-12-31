@@ -1,5 +1,5 @@
 import { COLORS, Look, Mood, asLook, asleep } from './botface.js';
-import { LOGO_L, LOGO_M, LOGO_ORANGE } from './dom.js';
+import { LOGO_C, LOGO_M, LOGO_PINK } from './dom.js';
 import { M4, Skin, Stage3D, V3, at, ball, block, clamp, coil, lathe, limb, mix, move, outBack, paint, ring, size, smooth, span, tile, turn } from './stage3d.js';
 
 const PAD = 1.34;
@@ -55,7 +55,7 @@ function build(s: Stage3D) {
     mark: s.label(1024, 1024, (c) => {
       c.scale(16, 16);
       c.fillStyle = '#141413';
-      c.fill(new Path2D(LOGO_L));
+      c.fill(new Path2D(LOGO_C));
       c.fill(new Path2D(LOGO_M));
     }),
   };
@@ -246,7 +246,7 @@ function logoPose(): (t: number) => View {
         s.aim({ eye: [0, 0.12, 3.98], to: [0, 0.12, 0], fov: 0.41, reach: 1.7 });
         const g = at(move(0, 0.12 + hop, 0), turn('z', lean), turn('y', sway), size(1.04));
         s.add(kit.back, at(g, move(0, 0, -0.05)), { color: tint(day() ? '#1c1b19' : '#0f0e0d'), rough: 0.55, coat: 0.3 });
-        s.add(kit.plate, at(g, move(0, 0, 0.03)), { color: tint(LOGO_ORANGE), rough: 0.34, coat: 1, glow: 0.1, tex: kit.mark, side: 2, box: [0, 0, 0.4907, 0.4907] });
+        s.add(kit.plate, at(g, move(0, 0, 0.03)), { color: tint(LOGO_PINK), rough: 0.34, coat: 1, glow: 0.1, tex: kit.mark, side: 2, box: [0, 0, 0.4907, 0.4907] });
       },
     };
   };

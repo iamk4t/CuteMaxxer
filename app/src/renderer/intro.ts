@@ -16,7 +16,7 @@ const CELLS = 32;
 const CELL = 5;
 const MARK = CELLS * CELL;
 const GRAIN = 2;
-const NAME = 'LocalMaxxer';
+const NAME = 'CuteMaxxer';
 const JOIN = 2.35;
 const LEAVE = 3.9;
 const HIT = 4.42;
@@ -79,7 +79,7 @@ export async function playIntro(home: () => DOMRect | null): Promise<void> {
   const text = rgb(color('--text'));
   const dust = rgb(color('--muted'));
   const ink: [number, number, number] = [20, 20, 19];
-  const tile: [number, number, number] = [238, 106, 31];
+  const tile: [number, number, number] = [255, 105, 166];
   const font = `600 38px ${color('--font')}`;
   let [w, hgt] = [0, 0];
   const fit = () => {

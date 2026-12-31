@@ -1,10 +1,10 @@
 $dir = $PSScriptRoot
 Write-Host ''
-Write-Host '  Uninstalling LocalMaxxer...'
-Get-Process LocalMaxxer, lmx-engine -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
+Write-Host '  Uninstalling CuteMaxxer...'
+Get-Process CuteMaxxer, lmx-engine -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
 $shell = New-Object -ComObject WScript.Shell
 foreach ($p in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {
-  $lnk = Join-Path $p 'LocalMaxxer.lnk'
+  $lnk = Join-Path $p 'CuteMaxxer.lnk'
   if (Test-Path $lnk) {
     $target = $shell.CreateShortcut($lnk).TargetPath
     if ($target -and $target.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase)) { Remove-Item $lnk -ErrorAction SilentlyContinue }
@@ -69,10 +69,10 @@ if ($answer -match '^(y|yes)$') {
   Write-Host '  Kept them. Reinstalling picks them up again.'
 }
 Set-Location $env:TEMP
-if ((Test-Path -LiteralPath (Join-Path $dir 'LocalMaxxer.exe')) -and (Test-Path -LiteralPath (Join-Path $dir 'resources\app'))) {
+if ((Test-Path -LiteralPath (Join-Path $dir 'CuteMaxxer.exe')) -and (Test-Path -LiteralPath (Join-Path $dir 'resources\app'))) {
   Start-Process cmd.exe -ArgumentList "/c timeout /t 3 /nobreak >nul & rmdir /s /q `"$dir`"" -WindowStyle Hidden
-  Write-Host '  LocalMaxxer was removed.'
+  Write-Host '  CuteMaxxer was removed.'
 } else {
-  Write-Host "  $dir is not a LocalMaxxer install, so it was left alone."
+  Write-Host "  $dir is not a CuteMaxxer install, so it was left alone."
 }
 Write-Host ''

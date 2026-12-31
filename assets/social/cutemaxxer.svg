@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title description">
+  <title id="title">CuteMaxxer</title>
+  <desc id="description">Bubblegum-pink CM logo on plum, with the tagline Local AI. Your models.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#22151d"/>
+      <stop offset="1" stop-color="#452b3d"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" rx="40" fill="url(#background)"/>
+  <rect x="36" y="36" width="1208" height="568" rx="32" fill="none" stroke="#ff69a6" stroke-opacity=".35" stroke-width="2"/>
+  <g transform="translate(116 200) scale(3.75)">
+    <rect x="2" y="2" width="60" height="60" rx="14" fill="#ff69a6"/>
+    <path d="M27.5 17V23H19V41H27.5V47H16A3 3 0 0 1 13 44V20A3 3 0 0 1 16 17Z M30.5 47V17H36.5L41 29L45.5 17H51.5V47H46V29.5L43 38H39L36 29.5V47Z" fill="#141413"/>
+  </g>
+  <text x="400" y="328" fill="#fff3f8" font-family="DejaVu Sans, Arial, sans-serif" font-size="100" font-weight="700">CuteMaxxer</text>
+  <text x="406" y="393" fill="#ffa1c7" font-family="DejaVu Sans, Arial, sans-serif" font-size="37">Local AI. Your models.</text>
+</svg>

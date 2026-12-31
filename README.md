@@ -1,8 +1,10 @@
-# LocalMaxxer with External Models
+# CuteMaxxer
 
-This community fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer) lets you use your existing **OpenAI-compatible model server** in LocalMaxxer’s chat and MaxxBot interface. Keep your own launcher and inference settings: add your endpoints, pick a model in the app, and see which servers are online.
+![CuteMaxxer — Local AI in Bubblegum Rose](assets/social/cutemaxxer-preview.png)
 
-**Preview:** Bring your own model for streaming chat, MaxxBots with workspace tools (read, edit, create, list, search, grep, shell commands, and web search), full PC Maxxer (Text and Voice), **YOLO mode** (Bypass permissions shield/unlock toggle), image input, and scripted video. AI image and video generation run on LocalMaxxer’s local diffusion engine alongside any chat model. Local servers can stay on your machine; hosted servers receive the inputs you send them.
+CuteMaxxer is a pink community fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer) that connects your existing **OpenAI-compatible model server** to chat and MaxxBot. Keep your launcher and inference settings: add your endpoints, pick a model in the app, and see which servers are online.
+
+**Preview:** Bring your own model for streaming chat, MaxxBots with workspace tools (read, edit, create, list, search, grep, shell commands, and web search), full PC Maxxer (Text and Voice), **YOLO mode** (Bypass permissions shield/unlock toggle), image input, and scripted video. AI image and video generation run on CuteMaxxer’s local diffusion engine alongside any chat model. Local servers can stay on your machine; hosted servers receive the inputs you send them.
 
 **[Configure an external model](#external-models-fork-preview)** · **[How detection works](#how-detection-works)** · **[Install with an agent](#install-with-an-agent)** · **[Build this fork](#build-from-source)** · **[Original LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)**
 
@@ -18,7 +20,7 @@ This community fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)
    New-Item -ItemType Directory -Force $env:LMX_PROFILE
    ```
 
-   Start the unpacked app from this same terminal so it inherits the setting. On Linux, run `export LMX_PROFILE="$PWD/ExternalProfile"` and `mkdir -p "$LMX_PROFILE"` before launching. Set `LMX_MODELS` as well if you want a separate directory for models downloaded by LocalMaxxer itself.
+   Start the unpacked app from this same terminal so it inherits the setting. On Linux, run `export LMX_PROFILE="$PWD/ExternalProfile"` and `mkdir -p "$LMX_PROFILE"` before launching. Set `LMX_MODELS` as well if you want a separate directory for models downloaded by CuteMaxxer itself.
 3. Open **Models → Local / API** (or click **Add server** at the bottom of the chat model picker):
    - Use **Scan local ports** to detect running servers on default ports (Ollama `:11434`, LM Studio `:1234`, llama.cpp `:8080`, vLLM `:8000`), or click **Add server** and pick a preset.
    - Click **Test** to check `GET /models` (auto-trying `/v1` if omitted) and pick a model ID from the dropdown.
@@ -61,7 +63,7 @@ Plain HTTP is allowed for `localhost`, `127.0.0.1`, and `[::1]`. Other hosts, in
 ### How detection works
 
 - The app checks each **configured** base URL with `GET /models` (for example, `GET http://127.0.0.1:8894/v1/models`). An entry shows **Online** when the endpoint lists its model. It shows **Offline** when the server is unreachable, rejects the request, or doesn’t list the configured ID.
-- The app checks periodically and when you open the chat picker or titlebar model menu. If exactly one loopback model is online and no native model is ready, it can become the default. LocalMaxxer only scans default local ports when you click **Scan local ports** and does not start servers for you.
+- The app checks periodically and when you open the chat picker or titlebar model menu. If exactly one loopback model is online and no native model is ready, it can become the default. CuteMaxxer only scans default local ports when you click **Scan local ports** and does not start servers for you.
 - Sending a message calls `POST /chat/completions` on the selected server. The server must support OpenAI-compatible streaming (SSE). You can use different ports for different launch configurations, or multiple entries pointing at different model IDs on the same server.
 
 **If an entry stays offline:** Open its `/models` URL or run `curl.exe http://127.0.0.1:8894/v1/models` in PowerShell, substituting your own port and base path. A working endpoint returns `data` with one or more model IDs. If the ID is listed but chat fails, confirm that the same server supports streaming chat completions. The fork’s built-in updater is disabled.
@@ -75,9 +77,11 @@ git clone --branch external-models https://github.com/iamk4t/CuteMaxxer.git
 cd CuteMaxxer
 ```
 
+Upgrading from an earlier fork build? For a portable preview, keep using the same `LMX_PROFILE` and `LMX_MODELS` values. Without overrides, CuteMaxxer uses the existing LocalMaxxer profile and model locations.
+
 <table>
 <tr><th width="170" align="left">Operating&nbsp;system</th><th width="720" align="left">How to build it</th></tr>
-<tr><td><img src="assets/icons/windows.svg" height="16" alt="">&nbsp;<b>Windows</b></td><td>Install <a href="https://rustup.rs">Rust</a>, <a href="https://nodejs.org">Node.js</a> and the <a href="https://vulkan.lunarg.com/sdk/home#windows">Vulkan SDK</a>. From the clone, run <code>powershell -ep bypass -file scripts\package-windows.ps1 -NoInstaller</code>. Unpack the ZIP from <code>release</code> and start <code>LocalMaxxer.exe</code> with the separate profile described above.</td></tr>
+<tr><td><img src="assets/icons/windows.svg" height="16" alt="">&nbsp;<b>Windows</b></td><td>Install <a href="https://rustup.rs">Rust</a>, <a href="https://nodejs.org">Node.js</a> and the <a href="https://vulkan.lunarg.com/sdk/home#windows">Vulkan SDK</a>. From the clone, run <code>powershell -ep bypass -file scripts\package-windows.ps1 -NoInstaller</code>. Unpack the ZIP from <code>release</code> and start <code>CuteMaxxer.exe</code> with the separate profile described above.</td></tr>
 <tr><td><img src="assets/icons/linux.svg" height="16" alt="">&nbsp;<b>Linux x64</b></td><td>Install Rust, Node.js and <code>glslangValidator</code> (or <code>glslang</code>). From the clone, run <code>bash scripts/package-linux.sh</code>. Unpack the archive from <code>release</code> and run the executable with <code>LMX_PROFILE</code> set to a separate profile directory.</td></tr>
 </table>
 
@@ -88,7 +92,7 @@ The preview was tested on Windows. The Linux build path uses the upstream packag
 Using a coding agent (such as OpenCode, Claude Code, Codex, or Cursor)? Paste this prompt to have it build the fork, set up your profile, and configure your local model server for you:
 
 ```text
-Clone and build the LocalMaxxer external-models fork:
+Clone and build CuteMaxxer:
 1. Check prerequisites for my OS (Rust, Node.js, and Vulkan SDK on Windows or glslangValidator/glslang on Linux). Report anything missing before proceeding.
 2. Run: git clone --branch external-models https://github.com/iamk4t/CuteMaxxer.git and cd into CuteMaxxer.
 3. Build the app:
@@ -97,7 +101,7 @@ Clone and build the LocalMaxxer external-models fork:
 4. Unpack the build from release/ into its own folder.
 5. Create a separate profile directory and set LMX_PROFILE to it.
 6. Ask me for my OpenAI-compatible model server URL(s) (or let me configure them in Models → Local / API after launch), then optionally write external-models.json inside the profile directory. Do not overwrite an existing external-models.json without asking.
-7. Launch LocalMaxxer with LMX_PROFILE set and verify that my configured endpoint shows as Online in the model picker (or check its /models URL if it stays offline).
+7. Launch CuteMaxxer with LMX_PROFILE set and verify that my configured endpoint shows as Online in the model picker (or check its /models URL if it stays offline).
 ```
 
 ---

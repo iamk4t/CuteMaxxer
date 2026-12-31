@@ -181,7 +181,7 @@ export function downloadPanel(model: string | null, opts: { removable?: boolean;
         button,
       ),
       ...(showBar ? [h('div', { class: 'progress dl-bar' }, h('div', { class: 'progress-fill', style: { width: `${pct.toFixed(1)}%` } }))] : []),
-      ...(active && s.total >= 2e9 ? [h('div', { class: 'dl-keep' }, 'You can close LocalMaxxer. The download keeps going on its own.')] : []),
+      ...(active && s.total >= 2e9 ? [h('div', { class: 'dl-keep' }, 'You can close CuteMaxxer. The download keeps going on its own.')] : []),
     );
   };
   watch(el, render);

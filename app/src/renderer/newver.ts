@@ -24,7 +24,7 @@ const LATE = 1500;
 
 type Rgb = [number, number, number];
 
-const TILE: Rgb = [238, 106, 31];
+const TILE: Rgb = [255, 105, 166];
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const glide = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);

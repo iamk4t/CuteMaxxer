@@ -13,7 +13,7 @@ $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 if (-not $Out) { $Out = Join-Path $Root 'release' }
 $ElectronVersion = '45.4.1'
 $pkg = Get-Content (Join-Path $Root 'app\package.json') -Raw | ConvertFrom-Json
-Write-Host "Packaging LocalMaxxer $($pkg.version) for Windows x64"
+Write-Host "Packaging CuteMaxxer $($pkg.version) for Windows x64"
 
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("lmx-pack-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force $work | Out-Null
@@ -52,11 +52,11 @@ if (-not $Electron) {
   Expand-Archive (Join-Path $work $name) -DestinationPath $Electron
 }
 
-$stage = Join-Path $work 'LocalMaxxer'
+$stage = Join-Path $work 'CuteMaxxer'
 Copy-Item $Electron $stage -Recurse
-Rename-Item (Join-Path $stage 'electron.exe') 'LocalMaxxer.exe'
-& (Join-Path $PSScriptRoot 'set-exe-icon.ps1') -Exe (Join-Path $stage 'LocalMaxxer.exe') -Icon (Join-Path $Root 'app\assets\icon.ico')
-& (Join-Path $PSScriptRoot 'set-exe-info.ps1') -Exe (Join-Path $stage 'LocalMaxxer.exe') -Version $pkg.version
+Rename-Item (Join-Path $stage 'electron.exe') 'CuteMaxxer.exe'
+& (Join-Path $PSScriptRoot 'set-exe-icon.ps1') -Exe (Join-Path $stage 'CuteMaxxer.exe') -Icon (Join-Path $Root 'app\assets\icon.ico')
+& (Join-Path $PSScriptRoot 'set-exe-info.ps1') -Exe (Join-Path $stage 'CuteMaxxer.exe') -Version $pkg.version
 Remove-Item (Join-Path $stage 'resources\default_app.asar') -ErrorAction SilentlyContinue
 $appDst = Join-Path $stage 'resources\app'
 New-Item -ItemType Directory -Force $appDst | Out-Null
@@ -71,14 +71,14 @@ $uninstall = Join-Path $Repo 'uninstall.ps1'
 
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
-$zip = Join-Path $Out 'LocalMaxxer-windows-x64.zip'
+$zip = Join-Path $Out 'CuteMaxxer-windows-x64.zip'
 if (Test-Path $zip) { Remove-Item $zip }
 if (Test-Path $uninstall) { Copy-Item $uninstall $stage }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 Remove-Item (Join-Path $stage 'uninstall.ps1') -ErrorAction SilentlyContinue
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-[System.IO.File]::WriteAllText("$zip.sha256", "$hash  LocalMaxxer-windows-x64.zip`n", (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText("$zip.sha256", "$hash  CuteMaxxer-windows-x64.zip`n", (New-Object System.Text.UTF8Encoding($false)))
 Write-Host ("Done: {0} ({1:N0} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))
 
 if (-not $NoInstaller) {
@@ -90,12 +90,12 @@ if (-not $NoInstaller) {
     $code = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     if ($code) { throw 'installer build failed' }
-    $setup = Join-Path $Out 'LocalMaxxer-Win64-Setup.exe'
+    $setup = Join-Path $Out 'CuteMaxxer-Win64-Setup.exe'
     $shash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
-    [System.IO.File]::WriteAllText("$setup.sha256", "$shash  LocalMaxxer-Win64-Setup.exe`n", (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText("$setup.sha256", "$shash  CuteMaxxer-Win64-Setup.exe`n", (New-Object System.Text.UTF8Encoding($false)))
     Write-Host ("Done: {0} ({1:N0} MB)" -f $setup, ((Get-Item $setup).Length / 1MB))
   } else {
-    Write-Host 'Inno Setup 6 was not found, so only the zip was built. Install it from https://jrsoftware.org/isinfo.php to also build LocalMaxxer-Win64-Setup.exe.'
+    Write-Host 'Inno Setup 6 was not found, so only the zip was built. Install it from https://jrsoftware.org/isinfo.php to also build CuteMaxxer-Win64-Setup.exe.'
   }
 }
 Remove-Item $work -Recurse -Force

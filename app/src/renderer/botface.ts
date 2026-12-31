@@ -27,17 +27,17 @@ function s(tag: string, attrs: Record<string, string | number>, ...kids: SVGElem
 }
 
 const LINE = { fill: 'none', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
-const ORANGE = 'var(--accent, #ff6a14)';
+const ACCENT = 'var(--accent, #ff69a6)';
 
 function shape(body: string, eyes: string): SVGElement[] {
   return [
-    s('circle', { class: 'bf-ring', cx: 12, cy: 13.4, r: 10.9, stroke: ORANGE, ...LINE, 'stroke-width': 1.7, 'stroke-dasharray': '24 44.5' }),
+    s('circle', { class: 'bf-ring', cx: 12, cy: 13.4, r: 10.9, stroke: ACCENT, ...LINE, 'stroke-width': 1.7, 'stroke-dasharray': '24 44.5' }),
     s('g', { class: 'bf-all' },
       s('path', { class: 'bf-tip', d: 'M12 5.8V3.4', stroke: body, ...LINE }),
       s('circle', { cx: 12, cy: 13.4, r: 8.5, fill: body }),
       s('path', { class: 'bf-eyes', d: 'M9.4 12.2v2.4M14.6 12.2v2.4', stroke: eyes, ...LINE, 'stroke-width': 2 }),
-      s('circle', { class: 'bf-wave', cx: 12, cy: 2.8, r: 1.9, stroke: ORANGE, fill: 'none', 'stroke-width': 1 }),
-      s('circle', { class: 'bf-dot', cx: 12, cy: 2.8, r: 1.9, fill: ORANGE })),
+      s('circle', { class: 'bf-wave', cx: 12, cy: 2.8, r: 1.9, stroke: ACCENT, fill: 'none', 'stroke-width': 1 }),
+      s('circle', { class: 'bf-dot', cx: 12, cy: 2.8, r: 1.9, fill: ACCENT })),
     s('path', { class: 'bf-z', d: 'M18.2 2.6h3.2l-3.2 3.8h3.2', stroke: 'var(--muted)', ...LINE, 'stroke-width': 1.4 }),
   ];
 }
@@ -95,7 +95,7 @@ export function botAvatar(look: Look, mood: Mood | (() => Mood), px: number, cls
 }
 
 export function botMark(size: number): SVGElement {
-  return s('svg', { viewBox: '2 2.2 20 20', width: size, height: size, class: 'bot-mark', role: 'img', 'aria-label': 'MaxxBot' }, ...shape('#ee6a1f', '#141413'));
+  return s('svg', { viewBox: '2 2.2 20 20', width: size, height: size, class: 'bot-mark', role: 'img', 'aria-label': 'MaxxBot' }, ...shape('#ff69a6', '#141413'));
 }
 
 const TURN = Math.PI * 2;

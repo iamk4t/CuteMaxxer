@@ -38,7 +38,10 @@ const themeColors = (): { bar: string; symbols: string; back: string } => {
   return { bar: pick('sidebar'), symbols: pick('text-2'), back: pick('bg') };
 };
 const ORIGIN = 'lmx://app';
-if (process.env.LMX_PROFILE) app.setPath('userData', path.resolve(process.env.LMX_PROFILE));
+// The display name changed; keep the profile used by existing installations.
+app.setPath('userData', process.env.LMX_PROFILE
+  ? path.resolve(process.env.LMX_PROFILE)
+  : path.join(app.getPath('appData'), 'LocalMaxxer'));
 
 let externalConfigError: string | null = null;
 const externalConfigFile = () => path.join(app.getPath('userData'), 'external-models.json');
@@ -574,7 +577,7 @@ function createWindow(): void {
     minWidth: 980,
     minHeight: 660,
     show: false,
-    title: 'LocalMaxxer',
+    title: 'CuteMaxxer',
     ...(iconFile ? { icon: iconFile } : {}),
     backgroundColor: first.back,
     titleBarStyle: mac ? 'hiddenInset' : 'hidden',
@@ -741,7 +744,7 @@ function startEngine(): void {
   engine.start();
 }
 
-app.setName('LocalMaxxer');
+app.setName('CuteMaxxer');
 if (process.platform === 'win32') app.setAppUserModelId('LocalMaxxer');
 app.commandLine.appendSwitch('disable-features', 'MediaRouter,DialMediaRouteProvider,CastMediaRouteProvider,WebRtcHideLocalIpsWithMdns,GlobalMediaControls');
 app.commandLine.appendSwitch('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp');
