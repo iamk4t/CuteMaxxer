@@ -1,6 +1,5 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, protocol, session, shell, systemPreferences } from 'electron';
 import { execFile } from 'node:child_process';
-import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { readAttachment } from './attach.js';
 import { UpdateInfo, checkUpdate, installUpdate, version } from './update.js';
@@ -214,12 +213,7 @@ async function executeExternalTool(call: ExternalToolCall, signal: AbortSignal) 
   if (call.name.startsWith('pc_')) {
     const args = desktopArgs(call);
     if (!args) return { ok: false, title: 'PC action denied', text: 'Use an installed app name or a valid control and window from the current view.' };
-    const host = win?.isFocused() ? win : null;
     try {
-      if (host) {
-        host.minimize();
-        await delay(350, undefined, { signal });
-      }
       const { stdout } = await promisify(execFile)(enginePath(), args, {
         env: { ...process.env, LMX_HOST_PID: String(process.pid) }, signal, timeout: 20_000, windowsHide: true, maxBuffer: 128_000,
       });
@@ -227,8 +221,6 @@ async function executeExternalTool(call: ExternalToolCall, signal: AbortSignal) 
     } catch (error) {
       const stderr = typeof error === 'object' && error && 'stderr' in error ? String(error.stderr).trim() : '';
       return { ok: false, title: 'PC action failed', text: stderr || 'The action was stopped, timed out, or could not be completed.' };
-    } finally {
-      if (host && !host.isDestroyed() && host.isMinimized()) host.restore();
     }
   }
   if (call.name === 'web_search') return browserOf(call.browser ?? '').run({ action: 'search', query: call.args.query }, { signal });
