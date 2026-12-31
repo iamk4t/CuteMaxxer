@@ -2,7 +2,7 @@
 
 This community fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer) lets you use your existing **OpenAI-compatible model server** in LocalMaxxer’s chat and MaxxBot interface. Keep your own launcher and inference settings: add your endpoints, pick a model in the app, and see which servers are online.
 
-**Preview:** Bring your own model for streaming chat, MaxxBots with approved workspace tools (read, edit, create, list, search, grep, shell commands, and web search), full PC Maxxer (Text and Voice), image input, and scripted video. AI image and video generation run on LocalMaxxer’s local diffusion engine alongside any chat model. Local servers can stay on your machine; hosted servers receive the inputs you send them.
+**Preview:** Bring your own model for streaming chat, MaxxBots with workspace tools (read, edit, create, list, search, grep, shell commands, and web search), full PC Maxxer (Text and Voice), **YOLO mode** (Bypass permissions shield/unlock toggle), image input, and scripted video. AI image and video generation run on LocalMaxxer’s local diffusion engine alongside any chat model. Local servers can stay on your machine; hosted servers receive the inputs you send them.
 
 **[Configure an external model](#external-models-fork-preview)** · **[How detection works](#how-detection-works)** · **[Install with an agent](#install-with-an-agent)** · **[Build this fork](#build-from-source)** · **[Original LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)**
 
@@ -39,8 +39,8 @@ This community fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)
 
 | Add to a model entry | How to use it |
 |---|---|
-| `"tools": true` | Pick the model in MaxxBot, or turn on **Tools** in chat. The model can use approved workspace tools (read, edit, create, list, search, grep, shell commands, and web search). Select a working folder for file and shell tools. Actions ask for approval unless Bypass permissions is toggled on. |
-| `"pc": true` and `"tools": true` | For a loopback server, pick the model and use **PC Maxxer (Text)** or **PC Maxxer (Voice)** to inspect controls, open apps, click, and type with approval (or Bypass permissions). |
+| `"tools": true` | Pick the model in MaxxBot, or turn on **Tools** in chat. The model can use workspace tools (read, edit, create, list, search, grep, shell commands, and web search). Select a working folder for file and shell tools. Use the shield/unlock permissions toggle to switch between **Bypass permissions (YOLO mode)** and **Ask first**. |
+| `"pc": true` and `"tools": true` | For a loopback server, pick the model and use **PC Maxxer (Text)** or **PC Maxxer (Voice)** to inspect controls, open apps, click, and type. Supports **Bypass permissions (YOLO mode)** or **Ask first** via the toolbar toggle (Voice runs with Bypass enabled). |
 | `"vision": true` | Attach an image in a chat with that model. Only enable this if the server accepts OpenAI-style `image_url` inputs. |
 | `"video": true` and `"tools": true` | Pick the model in **Video** to have it write a canvas animation and render a silent MP4 locally. |
 
