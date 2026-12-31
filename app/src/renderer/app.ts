@@ -23,12 +23,12 @@ function titlebar(): HTMLElement {
   let imaging = false;
   const pcIc = pcMark(18);
   pcIc.classList.add('dim');
-  const pcBtn = h('button', { class: 'tb-btn tb-pc', type: 'button', 'data-tip': 'PC Maxxer (Voice): talk, and Qwen 4 uses your computer', 'aria-label': 'PC Maxxer (Voice)', onclick: () => window.dispatchEvent(new CustomEvent('lmx:pcvoice')) }) as HTMLButtonElement;
+  const pcBtn = h('button', { class: 'tb-btn tb-pc', type: 'button', 'data-tip': 'PC Maxxer (Voice): talk, and your model uses your computer', 'aria-label': 'PC Maxxer (Voice)', onclick: () => window.dispatchEvent(new CustomEvent('lmx:pcvoice')) }) as HTMLButtonElement;
   let picked = /^qwen4/i.test(store.load<string>('model', ''));
   const pcReady = () => {
-    const ok = hasQwen4() && picked;
+    const ok = picked;
     pcBtn.disabled = !ok;
-    pcBtn.dataset.tip = ok ? 'PC Maxxer (Voice): talk, and Qwen 4 uses your computer' : hasQwen4() ? 'PC Maxxer works with Qwen 4 only. Pick Qwen 4 first.' : 'PC Maxxer needs Qwen 4. Download it in Settings.';
+    pcBtn.dataset.tip = ok ? 'PC Maxxer (Voice): talk, and your model uses your computer' : hasQwen4() ? 'Pick Qwen 4 or an external model with PC Maxxer enabled.' : 'PC Maxxer needs Qwen 4 or an external model with PC Maxxer enabled.';
   };
   window.addEventListener('lmx:picked', (e) => {
     picked = (e as CustomEvent<boolean>).detail;

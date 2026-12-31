@@ -729,7 +729,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
   function renderControls() {
     if (crew.later(renderControls)) return;
     const m = model();
-    window.dispatchEvent(new CustomEvent('lmx:picked', { detail: qwenPicked() }));
+    window.dispatchEvent(new CustomEvent('lmx:picked', { detail: pcCapable(m) }));
     const have = haveModel();
     const on = !!m && (m.external ? isHere(m.id) : isOn(m.id));
     const state = loading ? 'loading' : on ? 'on' : 'off';
@@ -782,7 +782,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
               ...(ws ? [{ label: wsName, sub: ws, icon: 'folder', checked: true, onClick: () => void window.lmx.showItem(ws) }] : []),
               { label: ws ? 'Change folder…' : 'Choose a folder…', icon: 'edit', onClick: () => void pickFolder() },
             ],
-            note: m?.external ? 'The model can read text files and create new ones with your approval.' : 'The AI reads, writes and runs commands in this folder.',
+            note: m?.external ? 'The model can read, edit, search, create files and run commands in this folder with your approval.' : 'The AI reads, writes and runs commands in this folder.',
           }],
         })
       : null;
@@ -2935,12 +2935,13 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
 
   async function startVoicePc() {
     if (!(await pcAllowed(true))) return;
-    const q = pcModel();
-    if (!q || !hasQwen4()) {
-      toast('PC Maxxer (Voice) needs Qwen 4. Download it in Settings → Models first.');
+    const picked = pickedModel();
+    const q = picked?.external ? (pcCapable(picked) ? picked : null) : pcModel();
+    if (!q) {
+      toast('PC Maxxer (Voice) needs Qwen 4 or an external model with PC Maxxer enabled.');
       return;
     }
-    if (!qwenPicked()) {
+    if (!q.external && !qwenPicked()) {
       toast('PC Maxxer works with Qwen 4 only. Pick Qwen 4 first.');
       return;
     }
@@ -2969,7 +2970,9 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       whisper: quickest,
       lang: store.load<string>('voiceLang', 'auto'),
       mic: store.load<string>('micId', 'default'),
-      gen: { model: q.id, variant: variantOf(q.id) ?? undefined, context: Math.max(contextLen(), Math.min(PC_MIN_CTX, ctxMax())), turbo: turboOf(q.id), think_limit: THINK[thinkLimit()] },
+      gen: q.external
+        ? { model: q.id, context: Math.max(contextLen(), Math.min(PC_MIN_CTX, ctxMax())) }
+        : { model: q.id, variant: variantOf(q.id) ?? undefined, context: Math.max(contextLen(), Math.min(PC_MIN_CTX, ctxMax())), turbo: turboOf(q.id), think_limit: THINK[thinkLimit()] },
     });
     if (!ok) toast('PC Maxxer (Voice) could not start. Is the engine running?');
   }

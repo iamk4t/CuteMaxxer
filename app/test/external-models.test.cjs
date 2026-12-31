@@ -165,3 +165,57 @@ test('scripted video is opt-in and exposes only the renderer in video mode', () 
   assert.deepEqual(externalToolSpecs('workspace', false, true).map((tool) => tool.function.name), ['render_animation']);
   assert.equal(externalTool('render_animation', '{"content":"function draw() {}"}', 'workspace'), null);
 });
+
+test('workspace mode exposes shell, edit, list, search and grep tools', () => {
+  const names = externalToolSpecs('workspace', false, false).map((tool) => tool.function.name);
+  for (const name of ['web_search', 'list_directory', 'read_file', 'write_file', 'edit_file', 'search_files', 'grep', 'run_shell_command']) {
+    assert.ok(names.includes(name), `missing ${name}`);
+  }
+  const edit = externalTool('edit_file', '{"path":"a.txt","old_string":"old","new_string":""}', 'workspace');
+  assert.equal(edit.name, 'edit_file');
+  assert.equal(externalTool('run_shell_command', '{"command":"echo hi"}', undefined), null);
+  assert.equal(externalTool('run_shell_command', '{"command":"echo hi"}', 'workspace').kind, 'shell');
+});
+
+test('expanded PC Maxxer actions map to exact engine arguments without confirmation bypass', () => {
+  assert.deepEqual(desktopArgs({ name: 'pc_find', args: { text: 'Save' } }), ['pc', 'look', 'text=Save']);
+  assert.deepEqual(desktopArgs({ name: 'pc_key', args: { window: 'Notepad', keys: 'ctrl+s' } }), ['pc', 'look', 'require=Notepad', 'then', 'key', 'require=Notepad', 'keys=ctrl+s']);
+  assert.deepEqual(desktopArgs({ name: 'pc_scroll', args: { window: 'Browser', amount: '-5' } }), ['pc', 'look', 'require=Browser', 'then', 'scroll', 'require=Browser', 'amount=-5']);
+  assert.deepEqual(desktopArgs({ name: 'pc_type_enter', args: { window: 'Search', id: '2', text: 'hello' } }), ['pc', 'look', 'require=Search', 'then', 'type', 'require=Search', 'id=2', 'text=hello', 'enter=true']);
+  assert.deepEqual(desktopArgs({ name: 'pc_double_click', args: { window: 'Explorer', id: '4' } }), ['pc', 'look', 'require=Explorer', 'then', 'double_click', 'require=Explorer', 'id=4']);
+  assert.deepEqual(desktopArgs({ name: 'pc_drag', args: { window: 'Canvas', id: '1', to_id: '2' } }), ['pc', 'look', 'require=Canvas', 'then', 'drag', 'require=Canvas', 'id=1', 'to_id=2']);
+  assert.deepEqual(desktopArgs({ name: 'pc_focus', args: { window: 'Notepad' } }), ['pc', 'focus', 'window=Notepad']);
+  assert.deepEqual(desktopArgs({ name: 'pc_close', args: { window: 'Notepad' } }), ['pc', 'close', 'window=Notepad']);
+  assert.deepEqual(desktopArgs({ name: 'pc_wait', args: { ms: '250' } }), ['pc', 'wait', 'ms=250']);
+  assert.deepEqual(desktopArgs({ name: 'pc_open', args: { app: 'https://example.com' } }), ['pc', 'open', 'app=https://example.com']);
+  assert.equal(desktopArgs({ name: 'pc_open', args: { app: 'file:///C:/Windows/System32/cmd.exe' } }), null);
+});
+
+test('PC Voice mode runs pc_look without waiting on a chat approval button', async (t) => {
+  let count = 0;
+  const server = createServer((req, res) => {
+    if (req.url === '/v1/models') {
+      res.end(JSON.stringify({ data: [{ id: 'pc-model' }] }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    count++;
+    if (count === 1) {
+      res.end('data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"pc_look","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}\n\ndata: [DONE]\n\n');
+    } else {
+      res.end('data: {"choices":[{"delta":{"content":"Looked"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const events = [];
+  const external = new ExternalModels(parseEndpoints([
+    { id: 'test', name: 'Test', baseUrl: `http://127.0.0.1:${server.address().port}/v1`, tools: true, pc: true },
+  ]), (event) => events.push(event), async () => ({ ok: true, title: 'Active window', text: 'Active window: "Notepad"' }));
+  await external.generate({ id: 'voice-1', model: 'external:test', agent: { pc: true, voice: true }, messages: [{ role: 'user', content: 'What is open?' }] });
+  assert.ok(!events.some((event) => event.type === 'tool_ask'));
+  assert.ok(events.some((event) => event.type === 'tool_call' && event.name === 'pc_look'));
+  assert.ok(events.some((event) => event.type === 'tool_result' && event.ok));
+  assert.equal(events.at(-1).type, 'done');
+});

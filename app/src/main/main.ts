@@ -7,6 +7,7 @@ import { UpdateInfo, checkUpdate, installUpdate, version } from './update.js';
 import * as crypto from 'node:crypto';
 import * as fsSync from 'node:fs';
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { AgentBrowser, SearchEngine, agentSessions, isEngine, onThisPc } from './agentBrowser';
 import { DocResult, readDoc, writeDoc } from './docs';
@@ -21,7 +22,7 @@ import { mediaList, openMedia } from './media';
 import { GgufProbe, headerFile, hubSearch, probeGguf, quantVariants, repoListing } from './hub';
 import { EngineProcess } from './engine';
 import { ExternalModels, parseEndpoints } from './externalModels';
-import { desktopArgs, workspaceTool, type ExternalToolCall } from './externalTools';
+import { ENGINE_WORKSPACE_TOOLS, desktopArgs, workspaceTool, type ExternalToolCall } from './externalTools';
 import { PcOverlay } from './pcOverlay';
 import { Skills } from './skills';
 import { Vault, WipeJob, runPendingWipe, scheduleWipe, validPin } from './vault';
@@ -51,7 +52,14 @@ function externalEndpoints() {
     return [];
   }
 }
-const externalModels = new ExternalModels(externalEndpoints(), toUI, executeExternalTool);
+const externalModels = new ExternalModels(externalEndpoints(), (m) => {
+  if (typeof m.id === 'string' && pcOverlay.owns(m.id)) {
+    const hidden = pcOverlay.hides(m.id);
+    pcOverlay.onEngine(m);
+    if (hidden) return;
+  }
+  toUI(m);
+}, executeExternalTool);
 
 const CSP = [
   "default-src 'none'",
@@ -99,7 +107,15 @@ function engineRequest(msg: Record<string, unknown>, types: string[], ms: number
     engineWait.set(id, { types, done: (m) => { clearTimeout(timer); resolve(m); } });
   });
 }
-const pcOverlay = new PcOverlay(ORIGIN, (m) => engine?.send(m) ?? false, engineRequest, (m) => toUI(m));
+const pcOverlay = new PcOverlay(ORIGIN, (m) => {
+  if (m.type === 'cancel' && typeof m.id === 'string' && externalModels.cancel(m.id)) return true;
+  if (m.type === 'generate' && typeof m.model === 'string' && m.model.startsWith('external:')) {
+    if (typeof m.id !== 'string') return false;
+    void externalModels.generate(m);
+    return true;
+  }
+  return engine?.send(m) ?? false;
+}, engineRequest, (m) => toUI(m));
 
 interface Settings {
   modelsDir?: string;
@@ -234,6 +250,28 @@ async function executeExternalTool(call: ExternalToolCall, signal: AbortSignal) 
         thumbUrl: v.thumb ? videoMaker.mediaUrl(ORIGIN, v.thumb) : null });
     }
     return result;
+  }
+  if (ENGINE_WORKSPACE_TOOLS.has(call.name)) {
+    if (!call.workspace) return { ok: false, title: 'Workspace required', text: 'Select a workspace folder before using this tool.' };
+    const tmp = path.join(os.tmpdir(), `lmx-tool-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+    try {
+      await fs.writeFile(tmp, JSON.stringify(call.args), { encoding: 'utf8', flag: 'wx' });
+      const { stdout } = await promisify(execFile)(enginePath(), ['tool', call.name, `@${tmp}`], {
+        cwd: call.workspace, signal, timeout: 60_000, windowsHide: true, maxBuffer: 256_000,
+      });
+      const out = stdout.trim();
+      const nl = out.indexOf('\n');
+      const head = nl >= 0 ? out.slice(0, nl) : out;
+      const body = nl >= 0 ? out.slice(nl + 1).trim() : '';
+      const ok = head.startsWith('ok · ');
+      const title = head.replace(/^(ok|failed) · /, '').trim() || call.name;
+      return { ok, title, text: body || title };
+    } catch (error) {
+      const stderr = typeof error === 'object' && error && 'stderr' in error ? String(error.stderr).trim() : '';
+      return { ok: false, title: `${call.name} failed`, text: stderr || 'The tool could not complete its action.' };
+    } finally {
+      await fs.rm(tmp, { force: true }).catch(() => undefined);
+    }
   }
   return workspaceTool(call, signal);
 }
@@ -806,7 +844,11 @@ ipcMain.handle('lmx:videoPrefs', (e, p: unknown) => {
       }
       if (type === 'generate' && typeof request.model === 'string' && request.model.startsWith('external:')) {
         if (typeof request.id !== 'string') return false;
+        const g = request as { id: string; agent?: { pc?: unknown; quiet?: unknown } };
+        const quiet = g.agent?.quiet === true;
+        if (g.agent?.pc === true) delete g.agent.quiet;
         void externalModels.generate(request);
+        if (g.agent?.pc === true && !quiet) pcOverlay.start(g.id);
         return true;
       }
       if (type === 'video') {
@@ -1333,7 +1375,7 @@ ipcMain.handle('lmx:videoPrefs', (e, p: unknown) => {
       if (!fromOurUI(e.senderFrame?.url) || !cfg || typeof cfg !== 'object') return false;
       const c = cfg as { whisper?: unknown; lang?: unknown; mic?: unknown; gen?: { model?: unknown; variant?: unknown; context?: unknown; turbo?: unknown; think_limit?: unknown } };
       const g = c.gen ?? {};
-      if (typeof c.whisper !== 'string' || !/^[\w.-]{1,40}$/.test(c.whisper) || typeof g.model !== 'string' || !/^[\w.-]{1,80}$/.test(g.model)) return false;
+      if (typeof c.whisper !== 'string' || !/^[\w.-]{1,40}$/.test(c.whisper) || typeof g.model !== 'string' || !/^(?:external:[\w.-]{1,64}|[\w.-]{1,80})$/.test(g.model)) return false;
       return pcOverlay.startVoice({
         whisper: c.whisper,
         lang: typeof c.lang === 'string' ? c.lang.slice(0, 12) : 'auto',

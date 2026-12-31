@@ -2,7 +2,7 @@
 
 This community fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer) lets you use your existing **OpenAI-compatible model server** in LocalMaxxer’s chat and MaxxBot interface. Keep your own launcher and inference settings: add your endpoints, pick a model in the app, and see which servers are online.
 
-**Preview:** Bring your own model for streaming chat, MaxxBots with approved tools, PC Maxxer (Text), image input, and scripted video. Enable the features your server can handle. Local servers can stay on your machine; hosted servers receive the inputs you send them.
+**Preview:** Bring your own model for streaming chat, MaxxBots with approved workspace tools (read, edit, create, list, search, grep, shell commands, and web search), full PC Maxxer (Text and Voice), image input, and scripted video. AI image and video generation run on LocalMaxxer’s local diffusion engine alongside any chat model. Local servers can stay on your machine; hosted servers receive the inputs you send them.
 
 **[Configure an external model](#external-models-fork-preview)** · **[How detection works](#how-detection-works)** · **[Build this fork](#build-from-source)** · **[Original LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)**
 

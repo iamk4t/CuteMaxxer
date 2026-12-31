@@ -275,14 +275,19 @@ export class PcOverlay {
     this.say('Ready. Tell me what to do.', 'note');
   }
 
+  private isExternal(cfg: VoiceCfg | null = this.voice): boolean {
+    return !!cfg && cfg.gen.model.startsWith('external:');
+  }
+
   private prime(): string | null {
-    if (!this.voice || this.id || this.loading) return null;
+    if (!this.voice || this.id || this.loading || this.isExternal()) return null;
     const id = `pcv-p${++this.primes}`;
     const ok = this.send({ type: 'pc_prime', id, session: this.session, effort: 'off', messages: [{ role: 'system', content: VOICE_NOTE + this.memory() }] });
     return ok === false ? null : id;
   }
 
   private needsLoad(cfg: VoiceCfg): boolean {
+    if (this.isExternal(cfg)) return false;
     const m = this.model;
     return m.id !== cfg.gen.model || (!!cfg.gen.variant && m.variant !== cfg.gen.variant);
   }
@@ -538,7 +543,7 @@ export class PcOverlay {
       context: v.gen.context,
       turbo: v.gen.turbo,
       think_limit: v.gen.think_limit,
-      agent: { pc: true, bypass: true, session: this.session },
+      agent: { pc: true, bypass: true, voice: true, session: this.session },
     });
     if (ok === false) {
       this.voiceIds.delete(id);
@@ -566,12 +571,13 @@ export class PcOverlay {
   }
 
   endVoice(offload: boolean): void {
+    const external = this.isExternal();
     if (this.id && this.voiceRun) this.send({ type: 'cancel', id: this.id });
     const wasVoice = !!this.voice;
     this.voice = null;
     this.notes = [];
     this.close();
-    if (offload && wasVoice) setTimeout(() => this.send({ type: 'unload' }), 400);
+    if (offload && wasVoice && !external) setTimeout(() => this.send({ type: 'unload' }), 400);
   }
 
   onEngine(m: Record<string, unknown>): void {
