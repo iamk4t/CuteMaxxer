@@ -803,7 +803,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
           }],
         })
       : null;
-    const permPop = tOn && !m?.external
+    const permPop = tOn || isPcChat()
       ? iconPop({
           icon: permMode === 'bypass' ? 'unlock' : 'shield', tip: permMode === 'bypass' ? 'Permissions: Bypass' : 'Permissions: Ask first', on: permMode === 'ask', width: 300,
           sections: () => [{
@@ -3230,9 +3230,9 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     return {
       type: 'generate', id, chat: chat.id, messages, effort: opts.thinking !== undefined ? (opts.thinking ? 'high' : 'off') : effort, model: m.id, context: roomFor(chat, m), variant: variantOf(m.id) ?? undefined, turbo: turboOf(m.id),
       think_limit: THINK[thinkLimit()], plain: !useTools, ...(opts.wrap ? { summary: true, max_tokens: 500 } : {}),
-      agent: usePc ? { workspace: m.external ? undefined : agentCfg?.workspace, bypass: !m.external, pc: true, quiet: !!chat.jobId } : useTools ? {
+      agent: usePc ? { workspace: m.external ? undefined : agentCfg?.workspace, bypass: m.external ? (opts.perm ?? permMode) === 'bypass' : true, pc: true, quiet: !!chat.jobId } : useTools ? {
         workspace: m.external ? chat.folder : chat.folder ?? agentCfg?.workspace, allow: chat.allow ?? [],
-        bypass: !m.external && (opts.perm ?? permMode) === 'bypass', research: RESEARCH[research()],
+        bypass: (opts.perm ?? permMode) === 'bypass', research: RESEARCH[research()],
         video: !!chat.video, bot: botRun?.chat === chat, browser: chat.jobId, skills: opts.skill?.dirs ?? [], used,
       } : undefined,
     };

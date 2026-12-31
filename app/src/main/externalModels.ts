@@ -226,7 +226,7 @@ export class ExternalModels {
     const browser = typeof agent.browser === 'string' && /^[\w-]{1,40}$/.test(agent.browser) ? agent.browser : undefined;
     const tool = externalTool(proposal.function.name, proposal.function.arguments, workspace, agent.pc === true, agent.video === true);
     if (!tool || !this.executeTool) return 'That tool or its arguments are not available. Do not retry the same request.';
-    const bypass = agent.pc === true && agent.voice === true;
+    const bypass = agent.bypass === true;
     const allowed = bypass ? true : await new Promise<boolean>((resolve) => {
       const abort = () => finish(false);
       const finish = (allow: boolean) => {

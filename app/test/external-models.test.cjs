@@ -191,7 +191,7 @@ test('expanded PC Maxxer actions map to exact engine arguments without confirmat
   assert.equal(desktopArgs({ name: 'pc_open', args: { app: 'file:///C:/Windows/System32/cmd.exe' } }), null);
 });
 
-test('PC Voice mode runs pc_look without waiting on a chat approval button', async (t) => {
+test('Bypass permissions runs workspace and PC actions without waiting for tool_ask', async (t) => {
   let count = 0;
   const server = createServer((req, res) => {
     if (req.url === '/v1/models') {
@@ -202,8 +202,12 @@ test('PC Voice mode runs pc_look without waiting on a chat approval button', asy
     count++;
     if (count === 1) {
       res.end('data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"pc_look","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}\n\ndata: [DONE]\n\n');
-    } else {
+    } else if (count === 2) {
       res.end('data: {"choices":[{"delta":{"content":"Looked"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    } else if (count === 3) {
+      res.end('data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c2","function":{"name":"run_shell_command","arguments":"{\\"command\\":\\"echo hi\\"}"}}]},"finish_reason":"tool_calls"}]}\n\ndata: [DONE]\n\n');
+    } else {
+      res.end('data: {"choices":[{"delta":{"content":"Ran"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
     }
   });
   server.listen(0, '127.0.0.1');
@@ -212,10 +216,11 @@ test('PC Voice mode runs pc_look without waiting on a chat approval button', asy
   const events = [];
   const external = new ExternalModels(parseEndpoints([
     { id: 'test', name: 'Test', baseUrl: `http://127.0.0.1:${server.address().port}/v1`, tools: true, pc: true },
-  ]), (event) => events.push(event), async () => ({ ok: true, title: 'Active window', text: 'Active window: "Notepad"' }));
-  await external.generate({ id: 'voice-1', model: 'external:test', agent: { pc: true, voice: true }, messages: [{ role: 'user', content: 'What is open?' }] });
+  ]), (event) => events.push(event), async (call) => ({ ok: true, title: call.name, text: 'ok' }));
+  await external.generate({ id: 'voice-1', model: 'external:test', agent: { pc: true, voice: true, bypass: true }, messages: [{ role: 'user', content: 'What is open?' }] });
+  await external.generate({ id: 'yolo-1', model: 'external:test', agent: { workspace: 'ws', bypass: true }, messages: [{ role: 'user', content: 'Run echo hi' }] });
   assert.ok(!events.some((event) => event.type === 'tool_ask'));
-  assert.ok(events.some((event) => event.type === 'tool_call' && event.name === 'pc_look'));
-  assert.ok(events.some((event) => event.type === 'tool_result' && event.ok));
-  assert.equal(events.at(-1).type, 'done');
+  assert.ok(events.some((event) => event.id === 'voice-1' && event.type === 'tool_call' && event.name === 'pc_look'));
+  assert.ok(events.some((event) => event.id === 'yolo-1' && event.type === 'tool_call' && event.name === 'run_shell_command'));
+  assert.equal(events.filter((event) => event.type === 'done').length, 2);
 });
