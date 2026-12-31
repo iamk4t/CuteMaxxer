@@ -4,7 +4,7 @@
 
 CuteMaxxer is a pink fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer). Chat with providers you use in OpenCode, or connect Ollama, LM Studio, llama.cpp, vLLM, and other OpenAI-compatible servers for chat, MaxxBot, vision, PC Maxxer, and scripted video.
 
-**[Explore all features →](FEATURES.md)** · [Windows installer](#install-on-windows) · [Use OpenCode models](#use-your-opencode-models) · [Build from source](#build-from-source) · [Install with an agent](#install-with-an-agent) · [Connect an API server](#external-models-fork-preview)
+**[Explore all features →](FEATURES.md)** · [Install](#install) · [Use OpenCode models](#use-your-opencode-models) · [Build from source](#build-from-source) · [Install with an agent](#install-with-an-agent) · [Connect an API server](#external-models-fork-preview)
 
 ## Use your OpenCode models
 
@@ -18,9 +18,33 @@ OpenCode support is a **text chat preview**. Each reply appears when it is compl
 
 **Can't connect?** Check `opencode service status` and, if needed, run `opencode service start`. Update OpenCode V2 if the model or text generation API is unavailable. If the catalog is empty, connect a provider in OpenCode and refresh the list in CuteMaxxer.
 
-## Install on Windows
+## Install
 
-Download **`CuteMaxxer-Win64-Setup.exe`** from [CuteMaxxer releases](https://github.com/iamk4t/CuteMaxxer/releases) for 64-bit Windows 10 or 11. Choose an install folder and click **Install**. The default per-user installation does not require administrator rights. You can uninstall from Windows Settings → Apps; your chats, settings, and models are kept. A portable ZIP is also available on the release.
+Get the packages and SHA-256 files from [CuteMaxxer releases](https://github.com/iamk4t/CuteMaxxer/releases).
+
+| Platform | Download and install |
+|---|---|
+| Windows 10 or 11 (64-bit) | Run `CuteMaxxer-Win64-Setup.exe` and choose an install folder. The default does not require administrator rights. A portable ZIP is also available. |
+| Linux x64 | Run `sh CuteMaxxer-linux-x64.run` in the folder where you downloaded it, or extract `CuteMaxxer-linux-x64.tar.gz` and run `cutemaxxer`. Requires AVX2, glibc 2.35 or later, and Vulkan drivers for GPU inference. |
+| macOS 13 or later | Open `CuteMaxxer-macos-arm64.dmg` for Apple Silicon or `CuteMaxxer-macos-x64.dmg` for Intel and drag CuteMaxxer to Applications. Ad-hoc-signed builds are not notarized; macOS may require you to approve CuteMaxxer in System Settings → Privacy & Security. |
+
+### Terminal install
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/iamk4t/CuteMaxxer/HEAD/install.ps1 | iex
+```
+
+Linux and macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/iamk4t/CuteMaxxer/HEAD/install.sh | sh
+```
+
+### Uninstall
+
+On Windows, use Settings → Apps. On Linux, run `sh "${XDG_DATA_HOME:-$HOME/.local/share}/CuteMaxxer/app/uninstall.sh"` (use your own path if you changed the install folder). On macOS, move **CuteMaxxer.app** to the Trash. These uninstall methods keep your chats, settings, and models.
 
 ## Build from source
 

@@ -135,7 +135,7 @@ export async function installUpdate(info: UpdateInfo, progress: (done: number, t
       'put() {',
       '  mkdir -p "$vol" && hdiutil attach -quiet -nobrowse -readonly -mountpoint "$vol" "$dmg" || return 1',
       '  new="$vol/CuteMaxxer.app"',
-      '  [ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$new/Contents/Info.plist")" = org.localmaxxer.app ] && codesign --verify --deep --strict "$new" || return 1',
+      '  [ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$new/Contents/Info.plist")" = io.github.iamk4t.cutemaxxer ] && codesign --verify --deep --strict "$new" || return 1',
       '  ditto "$new" "$work/CuteMaxxer.app" || return 1',
       '  mv "$app" "$work/old.app" || return 1',
       '  mv "$work/CuteMaxxer.app" "$app" || { mv "$work/old.app" "$app"; return 1; }',
