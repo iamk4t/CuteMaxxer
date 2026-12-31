@@ -4,7 +4,7 @@
 
 CuteMaxxer is a pink fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer). Chat with providers you use in OpenCode, or connect Ollama, LM Studio, llama.cpp, vLLM, and other OpenAI-compatible servers for chat, MaxxBot, vision, PC Maxxer, and scripted video.
 
-**[Explore all features →](FEATURES.md)** · [Use OpenCode models](#use-your-opencode-models) · [Build from source](#build-from-source) · [Install with an agent](#install-with-an-agent) · [Connect an API server](#external-models-fork-preview)
+**[Explore all features →](FEATURES.md)** · [Windows installer](#install-on-windows) · [Use OpenCode models](#use-your-opencode-models) · [Build from source](#build-from-source) · [Install with an agent](#install-with-an-agent) · [Connect an API server](#external-models-fork-preview)
 
 ## Use your OpenCode models
 
@@ -18,6 +18,10 @@ OpenCode support is a **text chat preview**. Each reply appears when it is compl
 
 **Can't connect?** Check `opencode service status` and, if needed, run `opencode service start`. Update OpenCode V2 if the model or text generation API is unavailable. If the catalog is empty, connect a provider in OpenCode and refresh the list in CuteMaxxer.
 
+## Install on Windows
+
+Download **`CuteMaxxer-Win64-Setup.exe`** from [CuteMaxxer releases](https://github.com/iamk4t/CuteMaxxer/releases) for 64-bit Windows 10 or 11. Choose an install folder and click **Install**. The default per-user installation does not require administrator rights. You can uninstall from Windows Settings → Apps; your chats, settings, and models are kept. A portable ZIP is also available on the release.
+
 ## Build from source
 
 ```sh
@@ -29,11 +33,11 @@ Install [Rust](https://rustup.rs/) and [Node.js](https://nodejs.org/), then run 
 
 | Platform | Extra prerequisite | Build |
 |---|---|---|
-| Windows x64 | [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#windows) | `powershell -ep bypass -file scripts\package-windows.ps1 -NoInstaller` |
+| Windows x64 | [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#windows), [Inno Setup 6](https://jrsoftware.org/isinfo.php) | `powershell -ep bypass -file scripts\package-windows.ps1` |
 | Linux x64 | `glslangValidator` or `glslang` | `bash scripts/package-linux.sh` |
 | macOS | `glslangValidator` or `glslang` | `bash scripts/package-macos.sh` |
 
-Open the build in `release/`. The preview has been tested on Windows. If you already use `LMX_PROFILE` or `LMX_MODELS`, keep those same values when launching to reuse your chats, models, and server settings.
+Open the build in `release/`. On Windows, pass `-NoInstaller` to build just the portable ZIP without Inno Setup. The preview has been tested on Windows. If you already use `LMX_PROFILE` or `LMX_MODELS`, keep those same values when launching to reuse your chats, models, and server settings.
 
 ### Install with an agent
 

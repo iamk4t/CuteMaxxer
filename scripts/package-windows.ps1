@@ -11,6 +11,18 @@ $ProgressPreference = 'SilentlyContinue'
 $Root = (Resolve-Path $Root).Path
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 if (-not $Out) { $Out = Join-Path $Root 'release' }
+if (-not $NoInstaller) {
+  if (-not $Iscc) {
+    $Iscc = (Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+  }
+  if (-not $Iscc) {
+    $Iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
+      Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+  }
+  if (-not $Iscc -or -not (Test-Path -LiteralPath $Iscc -PathType Leaf)) {
+    throw 'Inno Setup compiler (ISCC.exe) not found. Install Inno Setup 6, pass -Iscc with the compiler path, or use -NoInstaller for just the portable ZIP.'
+  }
+}
 $ElectronVersion = '45.4.1'
 $pkg = Get-Content (Join-Path $Root 'app\package.json') -Raw | ConvertFrom-Json
 Write-Host "Packaging CuteMaxxer $($pkg.version) for Windows x64"
@@ -82,21 +94,16 @@ $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 Write-Host ("Done: {0} ({1:N0} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))
 
 if (-not $NoInstaller) {
-  if (-not $Iscc) { $Iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1 }
-  if ($Iscc -and (Test-Path $Iscc)) {
-    $iss = Join-Path $Repo 'scripts\installer\LocalMaxxer.iss'
-    $ErrorActionPreference = 'Continue'
-    & $Iscc /Q "/DAppVersion=$($pkg.version)" "/DStage=$stage" "/DOutDir=$Out" "/DRepoRoot=$Repo" "/DIconFile=$(Join-Path $Root 'app\assets\icon.ico')" $iss
-    $code = $LASTEXITCODE
-    $ErrorActionPreference = 'Stop'
-    if ($code) { throw 'installer build failed' }
-    $setup = Join-Path $Out 'CuteMaxxer-Win64-Setup.exe'
-    $shash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
-    [System.IO.File]::WriteAllText("$setup.sha256", "$shash  CuteMaxxer-Win64-Setup.exe`n", (New-Object System.Text.UTF8Encoding($false)))
-    Write-Host ("Done: {0} ({1:N0} MB)" -f $setup, ((Get-Item $setup).Length / 1MB))
-  } else {
-    Write-Host 'Inno Setup 6 was not found, so only the zip was built. Install it from https://jrsoftware.org/isinfo.php to also build CuteMaxxer-Win64-Setup.exe.'
-  }
+  $iss = Join-Path $Repo 'scripts\installer\LocalMaxxer.iss'
+  $ErrorActionPreference = 'Continue'
+  & $Iscc /Q "/DAppVersion=$($pkg.version)" "/DStage=$stage" "/DOutDir=$Out" "/DRepoRoot=$Repo" "/DIconFile=$(Join-Path $Root 'app\assets\icon.ico')" $iss
+  $code = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
+  if ($code) { throw 'installer build failed' }
+  $setup = Join-Path $Out 'CuteMaxxer-Win64-Setup.exe'
+  $shash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+  [System.IO.File]::WriteAllText("$setup.sha256", "$shash  CuteMaxxer-Win64-Setup.exe`n", (New-Object System.Text.UTF8Encoding($false)))
+  Write-Host ("Done: {0} ({1:N0} MB)" -f $setup, ((Get-Item $setup).Length / 1MB))
 }
 Remove-Item $work -Recurse -Force
 Write-Host "Upload the files in $Out to a GitHub release tagged v$($pkg.version)."

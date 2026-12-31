@@ -15,7 +15,7 @@
 #endif
 
 [Setup]
-AppId={{34B3DE08-3D5C-4257-A22F-D453CB2F9531}
+AppId={{C10785F4-6DC9-45B6-9B76-8EE554506F84}
 AppName=CuteMaxxer
 AppVersion={#AppVersion}
 AppVerName=CuteMaxxer {#AppVersion}
@@ -28,7 +28,7 @@ VersionInfoCompany=CuteMaxxer contributors
 VersionInfoDescription=CuteMaxxer Setup
 VersionInfoProductName=CuteMaxxer
 VersionInfoProductVersion={#AppVersion}
-DefaultDirName={autopf}\LocalMaxxer
+DefaultDirName={autopf}\CuteMaxxer
 DefaultGroupName=CuteMaxxer
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
@@ -60,9 +60,6 @@ LicenseNotAccepted=I &do not agree
 Name: "startmenu"; Description: "Create a &Start menu shortcut"; GroupDescription: "Shortcuts:"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
 
-[InstallDelete]
-Type: filesandordirs; Name: "{app}\resources\app"
-
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -74,28 +71,8 @@ Name: "{autodesktop}\CuteMaxxer"; Filename: "{app}\CuteMaxxer.exe"; IconFilename
 Filename: "{win}\explorer.exe"; Parameters: """{app}\CuteMaxxer.exe"""; Description: "Launch CuteMaxxer"; Flags: nowait postinstall skipifsilent
 Filename: "{win}\explorer.exe"; Parameters: """{app}\CuteMaxxer.exe"""; Flags: nowait; Check: IsUpdate
 
-[UninstallDelete]
-Type: filesandordirs; Name: "{app}\resources"
-
 [Code]
 function IsUpdate: Boolean;
 begin
   Result := ExpandConstant('{param:UPDATE|0}') = '1';
-end;
-
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  Data, Models: String;
-begin
-  if CurUninstallStep = usPostUninstall then
-  begin
-    Data := ExpandConstant('{userappdata}\LocalMaxxer');
-    Models := ExpandConstant('{localappdata}\LocalMaxxer');
-    if (not UninstallSilent) and (DirExists(Data) or DirExists(Models)) then
-      if MsgBox('Do you also want to delete your downloaded AI models, chats and settings?' + #13#10#13#10 + 'They are kept by default, so installing CuteMaxxer again picks them up. Deleting them cannot be undone.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-      begin
-        DelTree(Data, True, True, True);
-        DelTree(Models, True, True, True);
-      end;
-  end;
 end;
