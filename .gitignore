@@ -11,8 +11,7 @@ engine/vendor/
 engine/.cargo/
 models/
 
-# Local agent instructions, profiles, and credentials
-/AGENTS.md
+# Local profiles and credentials
 /_AiFiles/
 UserProfile/
 external-models.json
