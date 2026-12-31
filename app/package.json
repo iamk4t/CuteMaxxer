@@ -1,7 +1,7 @@
 {
   "name": "localmaxxer",
   "productName": "CuteMaxxer",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "updateRepo": "",
   "private": true,
   "description": "Fast local Mixture-of-Experts AI for everyday GPUs",
