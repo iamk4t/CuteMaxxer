@@ -15,7 +15,7 @@ CuteMaxxer is a pink fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalM
 | **PC Maxxer (Text and Voice)** | On Windows, use a supported tool-capable model to interact with desktop apps by typing or speaking. |
 | **Scripted video** | A supported chat model can write a canvas animation that CuteMaxxer renders to a silent MP4 on your machine. |
 | **Local image and video generation** | The built-in diffusion engine generates images and video locally, independently of your selected chat model. |
-| **Voice typing and narration** | Dictate a prompt or listen to a reply using CuteMaxxer's local speech tools. |
+| **Voice typing and narration** | Dictate a prompt with built-in Whisper or your local [Hex](https://github.com/iamk4t/CuteMaxxer#use-hex-for-voice) setup, or listen to replies using CuteMaxxer's local speech tools. |
 
 Use the built-in model library, connect **Ollama, LM Studio, llama.cpp, vLLM**, or another OpenAI-compatible server, or use the models from your **OpenCode V2** providers. The app shows which external models support **Tools** and **Vision**.
 
@@ -32,6 +32,14 @@ Replies stream into CuteMaxxer. Models marked **Vision** accept image attachment
 The selected provider receives the relevant conversation, attached images, and results from tools you allow. Free models can be selected when available in OpenCode; provider limits and billing still apply.
 
 **Can't connect?** Check `opencode service status` and, if needed, run `opencode service start`. Use an up-to-date OpenCode V2 for the session and tool connection APIs. If the catalog is empty, connect a provider in OpenCode and refresh the list in CuteMaxxer.
+
+## Use Hex for voice
+
+1. Install and set up Hex locally (with whichever model, language, and Windows language-switching rules you prefer).
+2. In CuteMaxxer, open **Settings -> Voice -> Voice typing** and pick **Hex**. CuteMaxxer skips downloading Whisper models and uses your Hex CLI automatically (launching Hex when needed with a loading indicator).
+3. Use the **mic button** in chat for dictation (press your Hex shortcut or click the button to stop, or press `Esc` to cancel), or click the **PC Maxxer (Voice)** icon in the titlebar for hands-free voice control.
+
+In **PC Maxxer (Voice)** mode, CuteMaxxer records locally and calls `hex transcribe` directly so Hex's own overlay icon and start/stop chimes stay out of the way while still using your currently selected Hex model and language. It keeps listening while working (so you can follow up or interrupt mid-task), waits longer on pauses (`1.4s`), keeps the CuteMaxxer window visible without minimizing, hides the pink screen glow overlay (kept for Text mode only), and opens cleanly on CuteMaxxer's current monitor on mixed-DPI setups.
 
 ## Install
 

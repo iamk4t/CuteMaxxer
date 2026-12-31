@@ -1,6 +1,7 @@
 import { BrowserWindow, WebContents, ipcMain, screen } from 'electron';
 import * as crypto from 'node:crypto';
 import * as path from 'node:path';
+import type { HexBridge, HexEvent } from './hexBridge';
 
 type Send = (msg: Record<string, unknown>) => boolean | void;
 type Request = (msg: Record<string, unknown>, types: string[], ms: number) => Promise<Record<string, unknown>>;
@@ -20,6 +21,8 @@ interface OrbState {
   mic?: string;
   listenAt?: number;
   progress?: number;
+  hex?: boolean;
+  hexRecording?: boolean;
 }
 
 const FORWARD = process.platform !== 'linux';
@@ -105,7 +108,10 @@ export class PcOverlay {
   private readying: { id: string; timer: NodeJS.Timeout } | null = null;
   private part: { n: number; text: Promise<string> } | null = null;
 
-  constructor(private origin: string, private send: Send, private request: Request, private notify: (m: Record<string, unknown>) => void) {
+  private hex?: HexBridge;
+
+  constructor(private origin: string, private send: Send, private request: Request, private notify: (m: Record<string, unknown>) => void, hex?: HexBridge) {
+    this.hex = hex;
     ipcMain.on('pcx:stop', (e) => {
       if (this.fromUs(e.sender) && this.id) this.send({ type: 'cancel', id: this.id });
     });
@@ -172,10 +178,11 @@ export class PcOverlay {
     return [this.orb, this.caption].some((w) => !!w && !w.isDestroyed() && w.webContents.id === wc.id);
   }
 
-  private overlayWindow(o: { w: number; h: number; focusable: boolean; clickThrough: boolean; url: string; preload: boolean; title?: string }): BrowserWindow {
+  private overlayWindow(o: { x?: number; y?: number; w: number; h: number; focusable: boolean; clickThrough: boolean; url: string; preload: boolean; title?: string }): BrowserWindow {
     const win = new BrowserWindow({
-      width: o.w,
-      height: o.h,
+      ...(typeof o.x === 'number' && typeof o.y === 'number' ? { x: Math.round(o.x), y: Math.round(o.y) } : {}),
+      width: Math.round(o.w),
+      height: Math.round(o.h),
       frame: false,
       transparent: true,
       backgroundColor: '#00000000',
@@ -210,7 +217,6 @@ export class PcOverlay {
     this.id = id;
     this.voiceRun = false;
     this.state = { phase: 'start' };
-    this.hideHost();
     this.openGlows();
     this.openOrb('text');
     this.push();
@@ -218,7 +224,6 @@ export class PcOverlay {
 
   answered(id: unknown): void {
     if (!this.id || id !== this.id || this.voiceRun || this.state.phase !== 'question') return;
-    this.hideHost();
     this.update({ phase: 'act', call: undefined });
   }
 
@@ -233,7 +238,6 @@ export class PcOverlay {
     }
     this.voice = cfg;
     this.voiceUi(true, false);
-    this.hideHost();
     this.openOrb('voice');
     this.openCaption();
     if (this.loading || this.readying) {
@@ -255,7 +259,40 @@ export class PcOverlay {
     return true;
   }
 
+  private isHex(cfg: VoiceCfg | null = this.voice): boolean {
+    return !!cfg && cfg.whisper === 'hex';
+  }
+
   private getReady(): void {
+    if (this.isHex()) {
+      this.say('Hex loading...', 'status');
+      const hex = this.hex;
+      if (!hex) {
+        this.update({ phase: 'error', progress: 0 });
+        this.say('Hex voice bridge is unavailable.', 'status');
+        return;
+      }
+      const session = this.session;
+      void hex.ensureReady((label) => {
+        if (this.voice && this.session === session && this.state.phase === 'load') {
+          this.say(label, 'status');
+        }
+      }).then((res) => {
+        if (!this.voice || this.session !== session || !this.isHex()) return;
+        if (!res.ok) {
+          this.update({ phase: 'error', progress: 0 });
+          this.say(res.error.length > 90 ? 'Hex could not load. Try again.' : res.error, 'status');
+          return;
+        }
+        const id = this.prime();
+        if (!id) {
+          this.ready();
+          return;
+        }
+        this.readying = { id, timer: setTimeout(() => this.ready(), PRIME_WAIT) };
+      });
+      return;
+    }
     this.say('Getting ready…', 'status');
     const id = this.prime();
     if (!id) {
@@ -273,6 +310,11 @@ export class PcOverlay {
     if (this.state.phase !== 'load') return;
     this.update({ phase: 'listen', progress: 1, listenAt: Date.now() });
     this.say('Ready. Tell me what to do.', 'note');
+  }
+
+  onHexEvent(_ev: HexEvent): void {
+    // PC Maxxer (Voice) uses `hex transcribe` on captured audio directly so Hex's
+    // own overlay icon and start/stop sounds never appear.
   }
 
   private isExternal(cfg: VoiceCfg | null = this.voice): boolean {
@@ -354,10 +396,6 @@ export class PcOverlay {
     this.notify({ type: 'pc_voice', on, ready });
   }
 
-  private hideHost(): void {
-    if (this.host && !this.host.isDestroyed() && !this.host.isMinimized()) this.host.minimize();
-  }
-
   private showHost(): void {
     if (!this.host || this.host.isDestroyed()) return;
     if (this.host.isMinimized()) this.host.restore();
@@ -368,8 +406,12 @@ export class PcOverlay {
   private openGlows(): void {
     this.closeGlows();
     for (const d of screen.getAllDisplays()) {
-      const g = this.overlayWindow({ w: d.bounds.width, h: d.bounds.height, focusable: false, clickThrough: true, url: 'pc-overlay.html?glow=1', preload: false });
-      g.setBounds(d.bounds);
+      const bounds = { x: Math.round(d.bounds.x), y: Math.round(d.bounds.y), width: Math.round(d.bounds.width), height: Math.round(d.bounds.height) };
+      const g = this.overlayWindow({ x: bounds.x, y: bounds.y, w: bounds.width, h: bounds.height, focusable: false, clickThrough: true, url: 'pc-overlay.html?glow=1', preload: false });
+      g.setBounds(bounds);
+      g.once('ready-to-show', () => {
+        if (!g.isDestroyed()) g.setBounds(bounds);
+      });
       this.glows.push(g);
     }
     if (this.orb && !this.orb.isDestroyed()) this.orb.moveTop();
@@ -388,8 +430,10 @@ export class PcOverlay {
     }
     this.orbFor = kind;
     this.wide = false;
-    const o = this.overlayWindow({ w: this.orbWidth(), h: ORB_H, focusable: true, clickThrough: false, url: `pc-overlay.html?orb=${kind}`, preload: true, title: kind === 'voice' ? 'PC Maxxer (Voice)' : 'PC Maxxer (Text)' });
+    const b = this.orbBounds();
+    const o = this.overlayWindow({ x: b.x, y: b.y, w: b.width, h: b.height, focusable: true, clickThrough: false, url: `pc-overlay.html?orb=${kind}`, preload: true, title: kind === 'voice' ? 'PC Maxxer (Voice)' : 'PC Maxxer (Text)' });
     if (FORWARD) o.setIgnoreMouseEvents(true, { forward: true });
+    o.once('ready-to-show', () => this.place());
     o.on('closed', () => {
       if (this.orb === o) this.orb = null;
     });
@@ -399,7 +443,12 @@ export class PcOverlay {
 
   private openCaption(): void {
     if (this.caption && !this.caption.isDestroyed()) return;
-    const c = this.overlayWindow({ w: CAP_W, h: CAP_H, focusable: false, clickThrough: true, url: 'pc-overlay.html?caption=1', preload: true });
+    const b = this.orbBounds();
+    const wa = screen.getDisplayNearestPoint({ x: b.x + b.width / 2, y: b.y + ORB_H / 2 }).workArea;
+    const x = Math.max(wa.x, Math.min(wa.x + wa.width - CAP_W, Math.round(b.x + b.width / 2 - CAP_W / 2)));
+    const y = this.captionUp() ? b.y - CAP_H + 10 : b.y + ORB_H - 10;
+    const c = this.overlayWindow({ x, y, w: CAP_W, h: CAP_H, focusable: false, clickThrough: true, url: 'pc-overlay.html?caption=1', preload: true });
+    c.once('ready-to-show', () => this.place());
     c.on('closed', () => {
       if (this.caption === c) this.caption = null;
     });
@@ -412,13 +461,20 @@ export class PcOverlay {
     return this.orbFor === 'voice' ? VOICE_W : TEXT_W;
   }
 
+  private hostDisplay() {
+    if (this.host && !this.host.isDestroyed()) {
+      return screen.getDisplayMatching(this.host.getBounds());
+    }
+    return screen.getPrimaryDisplay();
+  }
+
   private orbBounds(): { x: number; y: number; width: number; height: number } {
     if (!this.orbPos) {
-      const wa = screen.getPrimaryDisplay().workArea;
-      this.orbPos = { x: Math.round(wa.x + wa.width / 2), y: wa.y + 8 };
+      const wa = this.hostDisplay().workArea;
+      this.orbPos = { x: Math.round(wa.x + wa.width / 2), y: Math.round(wa.y + 8) };
     }
     const width = this.orbWidth();
-    return { x: this.orbPos.x - width / 2, y: this.orbPos.y, width, height: ORB_H };
+    return { x: Math.round(this.orbPos.x - width / 2), y: Math.round(this.orbPos.y), width, height: ORB_H };
   }
 
   private captionUp(): boolean {
@@ -440,13 +496,18 @@ export class PcOverlay {
 
   private drag(dx: number, dy: number): void {
     const b = this.orbBounds();
-    const all = screen.getAllDisplays().map((d) => d.bounds);
-    const mid = b.x + b.width / 2;
-    const minX = Math.min(...all.map((r) => r.x));
-    const maxX = Math.max(...all.map((r) => r.x + r.width));
-    const minY = Math.min(...all.map((r) => r.y));
-    const maxY = Math.max(...all.map((r) => r.y + r.height)) - ORB_H / 2;
-    this.orbPos = { x: Math.round(Math.max(minX, Math.min(maxX, mid + dx))), y: Math.round(Math.max(minY, Math.min(maxY, b.y + dy))) };
+    const nextMid = b.x + b.width / 2 + dx;
+    const nextY = b.y + dy;
+    const wa = screen.getDisplayNearestPoint({ x: Math.round(nextMid), y: Math.round(nextY + ORB_H / 2) }).workArea;
+    const half = Math.round(b.width / 2);
+    const minX = wa.x + half;
+    const maxX = wa.x + wa.width - half;
+    const minY = wa.y;
+    const maxY = wa.y + wa.height - ORB_H;
+    this.orbPos = {
+      x: Math.round(minX <= maxX ? Math.max(minX, Math.min(maxX, nextMid)) : wa.x + wa.width / 2),
+      y: Math.round(Math.max(minY, Math.min(maxY, nextY))),
+    };
     this.place();
   }
 
@@ -481,6 +542,9 @@ export class PcOverlay {
   private async transcribe(pcm: string): Promise<string> {
     const v = this.voice;
     if (!v) return '';
+    if (v.whisper === 'hex') {
+      return this.hex ? this.hex.transcribePcm(pcm) : '';
+    }
     try {
       const r = await this.request({ type: 'transcribe', id: `pcv-t-${crypto.randomBytes(4).toString('hex')}`, variant: v.whisper, pcm, lang: v.lang }, ['transcript'], 90_000);
       return r.type === 'transcript' ? String(r.text ?? '').trim() : '';
@@ -491,31 +555,58 @@ export class PcOverlay {
 
   private readEarly(pcm: string, n: number): void {
     const before = this.part?.text ?? Promise.resolve('');
-    this.part = { n, text: before.then(() => (this.part?.n === n ? this.transcribe(pcm) : '')) };
+    this.part = { n, text: before.catch(() => '').then(() => (this.part?.n === n ? this.transcribe(pcm) : '')) };
   }
 
-  private async heard(n: number): Promise<void> {
-    if (!this.voice || this.part?.n !== n) return;
-    const answering = this.state.phase === 'question' && !!this.state.call;
+  private heardTextInput(raw: string): void {
+    if (!this.voice) return;
+    const text = raw.trim();
+    const answering = (this.state.phase === 'question' || (this.state.phase === 'hear' && !!this.id)) && !!this.state.call;
     if (this.id && !answering) return;
-    const call = this.state.call;
-    const runId = this.id;
-    this.update({ phase: 'hear' });
-    const text = await this.part.text;
-    if (!this.voice || this.id !== runId || this.state.phase !== 'hear') return;
     if (NOISE.test(text)) {
       this.update({ phase: answering ? 'question' : 'listen', listenAt: Date.now() });
       if (!text) this.say('Didn’t catch that. Try again.', 'note');
       return;
     }
-    if (answering && this.id && call) {
-      this.send({ type: 'tool_answer', id: this.id, call, text });
+    if (answering && this.id && this.state.call) {
+      this.send({ type: 'tool_answer', id: this.id, call: this.state.call, text });
       this.acts.push(`you asked and the user answered "${text.slice(0, 60)}"`);
       this.say(`“${text}”`, 'note');
       this.update({ phase: 'act', call: undefined });
       return;
     }
     this.runVoice(text);
+  }
+
+  private async heard(n: number): Promise<void> {
+    if (!this.voice || this.part?.n !== n) return;
+    const answering = this.state.phase === 'question' && !!this.state.call;
+    const interrupting = !!this.id && this.voiceRun && !answering;
+    if (this.id && !answering && !interrupting) return;
+    const runId = this.id;
+    const textPromise = this.part.text;
+    if (!interrupting) this.update({ phase: 'hear' });
+    const text = (await textPromise).trim();
+    if (!this.voice) return;
+    if (interrupting) {
+      if (this.part?.n !== n || !text || NOISE.test(text)) return;
+      if (this.id && this.voiceRun && this.id === runId) {
+        this.send({ type: 'cancel', id: this.id });
+        this.remember('interrupted by the user with a follow-up');
+        this.id = null;
+        this.voiceRun = false;
+        this.reply = '';
+        this.heardText = '';
+        this.closeGlows();
+      } else if (this.id) {
+        return;
+      }
+      this.part = null;
+      this.runVoice(text);
+      return;
+    }
+    if (this.id !== runId || this.state.phase !== 'hear') return;
+    this.heardTextInput(text);
   }
 
   private runVoice(text: string): void {
@@ -531,7 +622,6 @@ export class PcOverlay {
     this.heardText = text;
     this.update({ phase: 'think' });
     this.say(`“${text}”`, 'note');
-    this.openGlows();
     const messages = [{ role: 'system', content: VOICE_NOTE + this.memory() }, { role: 'user', content: text }];
     const ok = this.send({
       type: 'generate',
@@ -572,6 +662,7 @@ export class PcOverlay {
 
   endVoice(offload: boolean): void {
     const external = this.isExternal();
+    if (this.isHex() && this.hex) void this.hex.cancel('pc');
     if (this.id && this.voiceRun) this.send({ type: 'cancel', id: this.id });
     const wasVoice = !!this.voice;
     this.voice = null;
@@ -628,9 +719,10 @@ export class PcOverlay {
     this.remember(cancelled ? 'stopped by the user' : error ? `failed (${error.slice(0, 80)})` : 'done');
     if (cancelled) this.say('Stopped.', 'note');
     else if (error) this.say(error.length > 80 ? 'Something went wrong. Try again.' : error, 'note');
-    else if (!this.lastReply) this.say('Done.');
+    else if (!this.lastReply) this.say(this.reply.trim() || 'Done.');
     this.id = null;
     this.voiceRun = false;
+    this.part = null;
     this.reply = '';
     this.heardText = '';
     if (this.voice) {
@@ -658,12 +750,14 @@ export class PcOverlay {
     this.closer = null;
     this.id = null;
     this.voiceRun = false;
+    if (this.hex?.isActive('pc')) void this.hex.cancel('pc');
     this.voice = null;
     this.voiceUi(false, false);
     this.closeGlows();
     for (const w of [this.orb, this.caption]) if (w && !w.isDestroyed()) w.destroy();
     this.orb = null;
     this.caption = null;
+    this.orbPos = null;
     this.showHost();
   }
 }

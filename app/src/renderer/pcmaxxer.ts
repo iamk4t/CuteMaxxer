@@ -7,6 +7,8 @@ interface PcState {
   call?: string;
   mic?: string;
   progress?: number;
+  hex?: boolean;
+  hexRecording?: boolean;
 }
 
 interface Caption {
@@ -52,8 +54,8 @@ function toBase64(pcm: Int16Array): string {
 
 const FRAME = 1024;
 const RATE = 16000;
-const PAUSE_SECS = 0.3;
-const END_SECS = 0.75;
+const PAUSE_SECS = 0.5;
+const END_SECS = 1.4;
 
 class Ear {
   private ctx: AudioContext | null = null;
@@ -75,7 +77,11 @@ class Ear {
   async listen(deviceId?: string): Promise<void> {
     if (!this.live) this.clear();
     this.live = true;
-    if (this.ctx || this.starting) return;
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      return;
+    }
+    if (this.starting) return;
     this.starting = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(deviceId && deviceId !== 'default' ? { deviceId: { exact: deviceId } } : {}) } });
@@ -240,9 +246,9 @@ function runOrb(b: PcBridge, voice: boolean): void {
     (pcm) => b.early(toBase64(pcm), ++part),
     () => b.commit(part),
   );
-  const listening = () => voice && !!state && (state.phase === 'listen' || state.phase === 'question');
+  const listening = () => voice && !!state && (state.phase === 'listen' || state.phase === 'question' || state.phase === 'think' || state.phase === 'act');
   const paint = () => {
-    wrap.dataset.state = !state || state.phase === 'load' ? 'load' : state.phase === 'error' || state.phase === 'stopped' ? 'error' : state.phase === 'done' ? 'done' : talking ? 'talk' : state.phase === 'question' ? 'ask' : state.phase === 'listen' ? 'listen' : 'work';
+    wrap.dataset.state = !state || state.phase === 'load' ? 'load' : state.phase === 'error' || state.phase === 'stopped' ? 'error' : state.phase === 'done' ? 'done' : talking || state.hexRecording ? 'talk' : state.phase === 'question' ? 'ask' : state.phase === 'listen' ? 'listen' : 'work';
     prog.style.setProperty('--p', String(Math.max(0, Math.min(1, state?.progress ?? 0))));
   };
   micBtn.addEventListener('click', () => b.newInstruction());
@@ -292,7 +298,7 @@ function runOrb(b: PcBridge, voice: boolean): void {
     state = s;
     if (listening()) {
       void ear.listen(s.mic).catch(() => {
-        wrap.dataset.state = 'error';
+        if (!s.hex) wrap.dataset.state = 'error';
       });
     } else ear.rest();
     paint();

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, protocol, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, protocol, screen, session, shell, systemPreferences } from 'electron';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readAttachment } from './attach.js';
@@ -21,6 +21,7 @@ import { mediaList, openMedia } from './media';
 import { GgufProbe, headerFile, hubSearch, probeGguf, quantVariants, repoListing } from './hub';
 import { EngineProcess } from './engine';
 import { ExternalModels, parseEndpoints, probeExternalEndpoint, scanLocalEndpoints } from './externalModels';
+import { HexBridge, type HexOwner } from './hexBridge';
 import { OpenCodeModels } from './openCodeModels';
 import { ENGINE_WORKSPACE_TOOLS, desktopArgs, workspaceTool, type ExternalToolCall } from './externalTools';
 import { PcOverlay } from './pcOverlay';
@@ -135,6 +136,10 @@ function engineRequest(msg: Record<string, unknown>, types: string[], ms: number
     engineWait.set(id, { types, done: (m) => { clearTimeout(timer); resolve(m); } });
   });
 }
+const hexBridge = new HexBridge((ev) => {
+  pcOverlay.onHexEvent(ev);
+  toUI(ev);
+});
 const pcOverlay = new PcOverlay(ORIGIN, (m) => {
   if (m.type === 'cancel' && typeof m.id === 'string' && externalModels.cancel(m.id)) return true;
   if (m.type === 'generate' && typeof m.model === 'string' && m.model.startsWith('external:')) {
@@ -143,7 +148,7 @@ const pcOverlay = new PcOverlay(ORIGIN, (m) => {
     return true;
   }
   return engine?.send(m) ?? false;
-}, engineRequest, (m) => toUI(m));
+}, engineRequest, (m) => toUI(m), hexBridge);
 
 interface Settings {
   modelsDir?: string;
@@ -573,9 +578,16 @@ function createWindow(): void {
   const mac = process.platform === 'darwin';
   const first = themeColors();
   const iconFile = ['icon.ico', 'icon.png'].map((n) => path.resolve(__dirname, '..', '..', 'assets', n)).find((p) => fsSync.existsSync(p) && (process.platform === 'win32' || p.endsWith('.png')));
+  const wa = screen.getPrimaryDisplay().workArea;
+  const width = Math.min(1320, wa.width);
+  const height = Math.min(860, wa.height);
+  const x = Math.round(wa.x + (wa.width - width) / 2);
+  const y = Math.round(wa.y + (wa.height - height) / 2);
   win = new BrowserWindow({
-    width: 1320,
-    height: 860,
+    x,
+    y,
+    width,
+    height,
     minWidth: 980,
     minHeight: 660,
     show: false,
@@ -1476,6 +1488,27 @@ ipcMain.handle('lmx:videoPrefs', (e, p: unknown) => {
       });
     });
 
+    const hexOwnerOf = (v: unknown): HexOwner | null => (v === 'chat' || v === 'pc' ? v : null);
+    ipcMain.handle('lmx:hexStatus', async (e) => {
+      if (!fromOurUI(e.senderFrame?.url)) return null;
+      return hexBridge.status();
+    });
+    ipcMain.handle('lmx:hexStart', async (e, owner: unknown) => {
+      const o = hexOwnerOf(owner);
+      if (!fromOurUI(e.senderFrame?.url) || !o) return { ok: false, error: 'Invalid request.' };
+      return hexBridge.start(o);
+    });
+    ipcMain.handle('lmx:hexStop', async (e, owner: unknown) => {
+      const o = hexOwnerOf(owner);
+      if (!fromOurUI(e.senderFrame?.url) || !o) return { ok: false, error: 'Invalid request.' };
+      return hexBridge.stop(o);
+    });
+    ipcMain.handle('lmx:hexCancel', async (e, owner: unknown) => {
+      const o = hexOwnerOf(owner);
+      if (!fromOurUI(e.senderFrame?.url) || !o) return false;
+      return hexBridge.cancel(o);
+    });
+
     ipcMain.handle('lmx:openMediaDir', async (e, kind: unknown) => {
       if (!fromOurUI(e.senderFrame?.url) || (kind !== 'videos' && kind !== 'images')) return false;
       const dir = kind === 'videos' ? videosDir() : imagesDir();
@@ -1589,6 +1622,9 @@ ipcMain.handle('lmx:videoPrefs', (e, p: unknown) => {
     closeBrowsers();
     engine?.stop();
   });
-  app.on('will-quit', () => engine?.killNow());
+  app.on('will-quit', () => {
+    hexBridge.dispose();
+    engine?.killNow();
+  });
   app.on('window-all-closed', () => app.quit());
 }

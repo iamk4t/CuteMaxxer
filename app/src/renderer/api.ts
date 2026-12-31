@@ -218,6 +218,10 @@ export interface LmxBridge {
   pcPermission(): Promise<{ platform: string; accessibility: boolean; microphone: string; wayland: boolean } | null>;
   pcPermissionAsk(kind: 'accessibility' | 'microphone' | 'input'): Promise<boolean>;
   pcVoice(cfg: { whisper: string; lang: string; mic: string; gen: { model: string; variant?: string; context: number; turbo?: boolean; think_limit?: number } }): Promise<boolean>;
+  hexStatus?(): Promise<HexStatus | null>;
+  hexStart?(owner: 'chat' | 'pc'): Promise<{ ok: boolean; error?: string }>;
+  hexStop?(owner: 'chat' | 'pc'): Promise<{ ok: boolean; text?: string; error?: string }>;
+  hexCancel?(owner: 'chat' | 'pc'): Promise<boolean>;
   videoPrefs(p: { fmt?: string; len?: string; sound?: string; voice?: string }): Promise<boolean>;
   imagesDir(): Promise<string | null>;
   copyImage(p: string): Promise<boolean>;
@@ -226,6 +230,20 @@ export interface LmxBridge {
   blobPut(id: string, data: string): Promise<boolean>;
   blobGet(id: string): Promise<string | null>;
   blobDrop(ids: string[]): Promise<boolean>;
+}
+
+export interface HexStatus {
+  installed: boolean;
+  running: boolean;
+  ready: boolean;
+  recording: boolean;
+  pendingJobs: number;
+  modelId: string | null;
+  modelName: string | null;
+  preparing: string | null;
+  permissionsReady: boolean;
+  error: string | null;
+  bin: string | null;
 }
 
 export interface AgentSettings {

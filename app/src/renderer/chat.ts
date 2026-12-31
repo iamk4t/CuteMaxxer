@@ -1695,27 +1695,107 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     let rec: Recorder | null = null;
     let timer: number | undefined;
     let transcribing = false;
+    let hexPhase: '' | 'loading' | 'recording' | 'transcribing' = '';
+    let hexStarted = 0;
+    let hexLabel = 'Hex loading...';
+    let hexActive = false;
     let put: (text: string) => void = () => {};
+    const finishText = (raw: string) => {
+      const text = raw.trim();
+      if (!text) {
+        toast('No speech was heard. Try again a little closer to the mic.');
+        return;
+      }
+      put(text);
+    };
     const draw = () => {
-      const turned = btn.classList.contains('rec') !== !!rec;
-      btn.classList.toggle('rec', !!rec);
-      btn.classList.toggle('busy', transcribing);
+      const isRec = !!rec || hexPhase === 'recording';
+      const isBusy = transcribing || hexPhase === 'loading' || hexPhase === 'transcribing';
+      const turned = btn.classList.contains('rec') !== isRec;
+      btn.classList.toggle('rec', isRec);
+      btn.classList.toggle('busy', isBusy);
       if (rec) {
         const s = Math.floor((Date.now() - rec.started) / 1000);
         const lvl = Math.min(1, rec.level() * 9);
         btn.replaceChildren(h('span', { class: 'mic-dot', style: { transform: `scale(${(1 + lvl * 0.9).toFixed(2)})` } }), h('span', { class: 'mic-time' }, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`));
         btn.dataset.tip = 'Stop and turn speech into text (Esc cancels)';
-      } else if (transcribing) {
+      } else if (hexPhase === 'recording') {
+        const s = Math.floor((Date.now() - hexStarted) / 1000);
+        btn.replaceChildren(h('span', { class: 'mic-dot' }), h('span', { class: 'mic-time' }, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`));
+        btn.dataset.tip = 'Stop Hex dictation (or use your Hex shortcut; Esc cancels)';
+      } else if (hexPhase === 'loading') {
+        btn.replaceChildren(h('span', { class: 'spinner-sm' }));
+        btn.dataset.tip = hexLabel;
+      } else if (transcribing || hexPhase === 'transcribing') {
         btn.replaceChildren(h('span', { class: 'spinner-sm' }));
         btn.dataset.tip = 'Turning speech into text…';
       } else {
         btn.replaceChildren(icon('mic', 18));
-        btn.dataset.tip = voiceVariant() === 'off' ? 'Voice typing: pick a voice model in Settings' : 'Talk instead of typing';
+        const v = voiceVariant();
+        btn.dataset.tip = v === 'off' ? 'Voice typing: pick a voice model in Settings' : v === 'hex' ? 'Talk with Hex' : 'Talk instead of typing';
       }
       if (turned) fitVideo();
     };
+    on((m) => {
+      if (m.owner !== 'chat') return;
+      if (m.type === 'hex_state') {
+        if (!hexActive && m.state !== 'loading' && m.state !== 'recording') return;
+        if (m.state === 'loading') {
+          hexPhase = 'loading';
+          hexLabel = typeof m.message === 'string' && m.message ? m.message : 'Hex loading...';
+          window.clearInterval(timer);
+        } else if (m.state === 'recording') {
+          hexPhase = 'recording';
+          hexStarted = Date.now();
+          window.clearInterval(timer);
+          timer = window.setInterval(() => {
+            if (hexPhase === 'recording' && Date.now() - hexStarted > 120_000) void toggle();
+            else draw();
+          }, 250);
+        } else if (m.state === 'transcribing') {
+          hexPhase = 'transcribing';
+          window.clearInterval(timer);
+        } else if (m.state === 'idle') {
+          hexPhase = '';
+          hexActive = false;
+          window.clearInterval(timer);
+        } else if (m.state === 'error') {
+          hexPhase = '';
+          hexActive = false;
+          window.clearInterval(timer);
+          if (typeof m.message === 'string' && m.message) toast(`Hex voice failed: ${m.message}`);
+        }
+        draw();
+      } else if (m.type === 'hex_transcript' && hexActive) {
+        hexPhase = '';
+        hexActive = false;
+        window.clearInterval(timer);
+        draw();
+        finishText(String(m.text ?? ''));
+      }
+    });
     const toggle = async () => {
-      if (transcribing) return;
+      if (transcribing || hexPhase === 'loading' || hexPhase === 'transcribing') return;
+      if (hexPhase === 'recording') {
+        hexPhase = 'transcribing';
+        window.clearInterval(timer);
+        draw();
+        try {
+          const out = await window.lmx.hexStop?.('chat');
+          if (!out?.ok) {
+            toast(`Hex voice failed: ${out?.error ?? 'unavailable'}`);
+            return;
+          }
+          finishText(out.text ?? '');
+        } catch (err) {
+          toast(`Hex voice failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          hexPhase = '';
+          hexActive = false;
+          draw();
+        }
+        return;
+      }
       if (rec) {
         const r = rec;
         rec = null;
@@ -1729,12 +1809,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
             return;
           }
           const out = await transcribe(pcm, voiceVariant(), store.load<string>('voiceLang', 'auto'));
-          const text = out.text.trim();
-          if (!text) {
-            toast('No speech was heard. Try again a little closer to the mic.');
-            return;
-          }
-          put(text);
+          finishText(out.text);
         } catch (err) {
           toast(`Voice typing failed: ${err instanceof Error ? err.message : String(err)}`);
         } finally {
@@ -1747,6 +1822,25 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       if (v === 'off') {
         toast('Pick a voice model in Settings → Voice to talk instead of typing.');
         openSettingsAt('voice');
+        return;
+      }
+      if (v === 'hex') {
+        if (!window.lmx.hexStart || !window.lmx.hexStop || !window.lmx.hexCancel) {
+          toast('Hex voice bridge is unavailable. Restart CuteMaxxer after updating.');
+          return;
+        }
+        put = begin();
+        hexActive = true;
+        hexPhase = 'loading';
+        hexLabel = 'Hex loading...';
+        draw();
+        const res = await window.lmx.hexStart('chat');
+        if (!res.ok) {
+          hexActive = false;
+          hexPhase = '';
+          draw();
+          if (res.error && res.error !== 'Cancelled.') toast(`Hex voice failed: ${res.error}`);
+        }
         return;
       }
       const st = variantsOf('whisper').find((x) => x.variant === v);
@@ -1777,6 +1871,12 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
         rec.cancel();
         rec = null;
         window.clearInterval(timer);
+        draw();
+      } else if (e.key === 'Escape' && hexActive && (hexPhase === 'loading' || hexPhase === 'recording')) {
+        hexActive = false;
+        hexPhase = '';
+        window.clearInterval(timer);
+        void window.lmx.hexCancel?.('chat');
         draw();
       }
     });
@@ -2521,13 +2621,19 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
             { value: 'base', label: 'Whisper Base', sub: '148 MB · fastest, good for clear speech' },
             { value: 'small', label: 'Whisper Small', sub: '488 MB · more accurate, still quick' },
             { value: 'turbo', label: 'Whisper Large v3 Turbo', sub: '574 MB · most accurate' },
+            { value: 'hex', label: 'Hex', sub: 'Local dictation app · uses your Hex model & shortcut' },
           ], store.load<string>('voice', 'off'), (v) => {
             store.save('voice', v);
-            if (v !== 'off' && variantsOf('whisper').find((x) => x.variant === v)?.status !== 'done') void window.lmx.download('start', 'whisper', v);
+            if (v !== 'off' && v !== 'hex' && variantsOf('whisper').find((x) => x.variant === v)?.status !== 'done') void window.lmx.download('start', 'whisper', v);
             renderModels();
             renderMic();
           }, { cls: 'sel-plain', width: 300 })),
-          store.load<string>('voice', 'off') !== 'off' ? h('div', { class: 'set-dl' }, downloadPanel('whisper', { variant: store.load<string>('voice', 'off'), removable: true })) : null,
+          (() => {
+            const v = store.load<string>('voice', 'off');
+            if (v === 'hex') return h('div', { class: 'set-note' }, icon('info', 14), 'Hex handles microphone capture and transcription using your own Hex model and settings. CuteMaxxer launches Hex automatically when you press the mic button or start PC Maxxer (Voice).');
+            if (v !== 'off') return h('div', { class: 'set-dl' }, downloadPanel('whisper', { variant: v, removable: true }));
+            return null;
+          })(),
           setRow('Microphone', 'Which microphone voice typing listens to.', micSlot),
           setRow('Language', 'Auto-detect works for most speech. Pick your language if it guesses wrong.', select(
             [['auto', 'Auto-detect'], ['en', 'English'], ['es', 'Spanish'], ['de', 'German'], ['fr', 'French'], ['it', 'Italian'], ['pt', 'Portuguese'], ['nl', 'Dutch'], ['pl', 'Polish'], ['ru', 'Russian'], ['uk', 'Ukrainian'], ['sr', 'Serbian'], ['hr', 'Croatian'], ['tr', 'Turkish'], ['ar', 'Arabic'], ['hi', 'Hindi'], ['zh', 'Chinese'], ['ja', 'Japanese'], ['ko', 'Korean']].map(([value, label]) => ({ value, label })),
@@ -2984,21 +3090,24 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       openSettingsAt('voice');
       return;
     }
-    const st = variantsOf('whisper').find((x) => x.variant === v);
-    if (st?.status !== 'done') {
-      fetchVoice(st, v);
-      openSettingsAt('voice');
-      return;
-    }
-    if (!(await microphones()).length) {
-      toast(`No microphone was found on this ${PC}. Plug one in to use PC Maxxer (Voice).`);
-      return;
+    const useHex = v === 'hex';
+    if (!useHex) {
+      const st = variantsOf('whisper').find((x) => x.variant === v);
+      if (st?.status !== 'done') {
+        fetchVoice(st, v);
+        openSettingsAt('voice');
+        return;
+      }
+      if (!(await microphones()).length) {
+        toast(`No microphone was found on this ${PC}. Plug one in to use PC Maxxer (Voice).`);
+        return;
+      }
     }
     if (answering() || imageRun) {
       toast('Wait for the current answer to finish first.');
       return;
     }
-    const quickest = variantsOf('whisper').find((x) => x.variant === 'small')?.status === 'done' ? 'small' : v;
+    const quickest = useHex ? 'hex' : (variantsOf('whisper').find((x) => x.variant === 'small')?.status === 'done' ? 'small' : v);
     const ok = await window.lmx.pcVoice({
       whisper: quickest,
       lang: store.load<string>('voiceLang', 'auto'),
