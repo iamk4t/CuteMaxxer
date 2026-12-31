@@ -71,8 +71,8 @@ Plain HTTP is allowed for `localhost`, `127.0.0.1`, and `[::1]`. Other hosts, in
 Clone the fork and check out the preview branch:
 
 ```sh
-git clone --branch external-models https://github.com/iamk4t/LocalMaxxer.git
-cd LocalMaxxer
+git clone --branch external-models https://github.com/iamk4t/CuteMaxxer.git
+cd CuteMaxxer
 ```
 
 <table>
@@ -90,7 +90,7 @@ Using a coding agent (such as OpenCode, Claude Code, Codex, or Cursor)? Paste th
 ```text
 Clone and build the LocalMaxxer external-models fork:
 1. Check prerequisites for my OS (Rust, Node.js, and Vulkan SDK on Windows or glslangValidator/glslang on Linux). Report anything missing before proceeding.
-2. Run: git clone --branch external-models https://github.com/iamk4t/LocalMaxxer.git and cd into it.
+2. Run: git clone --branch external-models https://github.com/iamk4t/CuteMaxxer.git and cd into CuteMaxxer.
 3. Build the app:
    - Windows: powershell -ep bypass -file scripts\package-windows.ps1 -NoInstaller
    - Linux: bash scripts/package-linux.sh
