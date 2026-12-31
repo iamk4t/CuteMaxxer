@@ -1,3 +1,5 @@
+import { externalTool, externalToolSpecs, type ExternalToolCall, type ExternalToolResult } from './externalTools';
+
 interface Endpoint {
   id: string;
   name: string;
@@ -5,6 +7,10 @@ interface Endpoint {
   model?: string;
   apiKeyEnv?: string;
   context: number;
+  tools: boolean;
+  vision: boolean;
+  pc: boolean;
+  video: boolean;
 }
 
 interface ModelStatus {
@@ -13,11 +19,24 @@ interface ModelStatus {
   context: number;
   online: boolean;
   local: boolean;
+  tools: boolean;
+  vision: boolean;
+  pc: boolean;
+  video: boolean;
 }
 
 type Event = { type: string; id: string; [key: string]: unknown };
 const MAX_BODY = 2_000_000;
+const MAX_TOOL_ROUNDS = 12;
 const loopback = (hostname: string) => hostname === '127.0.0.1' || hostname === '[::1]';
+type Fields = Record<string, unknown>;
+type ExecuteTool = (call: ExternalToolCall, signal: AbortSignal) => Promise<ExternalToolResult>;
+type EmitTurn = (type: string, fields?: Fields) => void;
+interface WireCall {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
+}
 
 export function parseEndpoints(value: unknown): Endpoint[] {
   if (!Array.isArray(value) || value.length > 32) throw new Error('Expected up to 32 external model entries.');
@@ -25,19 +44,21 @@ export function parseEndpoints(value: unknown): Endpoint[] {
   return value.map((entry: unknown, index) => {
     const invalid = () => new Error(`Invalid external model entry ${index + 1}.`);
     if (!entry || typeof entry !== 'object') throw invalid();
-    const { id, name, baseUrl, model, apiKeyEnv, context = 32768 } = entry as Partial<Endpoint>;
+    const { id, name, baseUrl, model, apiKeyEnv, context = 32768, tools = false, vision = false, pc = false, video = false } = entry as Partial<Endpoint>;
     if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(id) || seen.has(id)
       || typeof name !== 'string' || !name.trim() || name.length > 100
       || typeof baseUrl !== 'string' || baseUrl.length > 512
       || (model !== undefined && (typeof model !== 'string' || !model.trim() || model.length > 256))
       || (apiKeyEnv !== undefined && (typeof apiKeyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]{0,63}$/.test(apiKeyEnv)))
-      || !Number.isInteger(context) || context < 2048 || context > 2_000_000) throw invalid();
+      || !Number.isInteger(context) || context < 2048 || context > 2_000_000
+      || typeof tools !== 'boolean' || typeof vision !== 'boolean' || typeof pc !== 'boolean' || typeof video !== 'boolean'
+      || (video && !tools)) throw invalid();
     let url: URL;
     try { url = new URL(baseUrl); } catch { throw invalid(); }
     if ((url.protocol !== 'https:' && !(loopback(url.hostname) && url.protocol === 'http:'))
-      || url.username || url.password || url.search || url.hash) throw invalid();
+      || url.username || url.password || url.search || url.hash || (pc && (!tools || !loopback(url.hostname)))) throw invalid();
     seen.add(id);
-    return { id: `external:${id}`, name: name.trim(), baseUrl: url.href.replace(/\/+$/, ''), model, apiKeyEnv, context };
+    return { id: `external:${id}`, name: name.trim(), baseUrl: url.href.replace(/\/+$/, ''), model, apiKeyEnv, context, tools, vision, pc, video };
   });
 }
 
@@ -99,15 +120,85 @@ async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<string>
   if (pending.trim()) throw new Error('External model sent an incomplete stream event.');
 }
 
+function wireMessages(messages: unknown, vision: boolean): Fields[] | null {
+  if (!Array.isArray(messages) || messages.length > 2000) return null;
+  const out: Fields[] = [];
+  for (const msg of messages) {
+    if (!msg || typeof msg.content !== 'string') return null;
+    // Older turns may have used different tools or providers. Keep their visible text,
+    // without replaying previous local tool results or fabricating API tool-call IDs.
+    if (msg.role === 'tool') continue;
+    if (!['system', 'assistant', 'user'].includes(msg.role)) return null;
+    if (msg.role === 'assistant' && !msg.content) continue;
+    if (!msg.images) {
+      out.push({ role: msg.role, content: msg.content });
+      continue;
+    }
+    if (!vision || msg.role !== 'user' || !Array.isArray(msg.images) || msg.images.length > 8) return null;
+    if (!msg.images.every((url: unknown) => typeof url === 'string' && url.length <= 8_000_000
+      && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(url))) return null;
+    out.push({ role: 'user', content: [
+      { type: 'text', text: msg.content },
+      ...msg.images.map((url: string) => ({ type: 'image_url', image_url: { url } })),
+    ] });
+  }
+  return out.length ? out : null;
+}
+
+function appendCalls(calls: Map<number, WireCall>, delta: unknown): void {
+  if (!Array.isArray(delta) || delta.length > 8) throw new Error('Invalid tool call.');
+  for (const part of delta) {
+    const index = part?.index;
+    if (!Number.isInteger(index) || index < 0 || index >= 8) throw new Error('Invalid tool call index.');
+    const call = calls.get(index) ?? { id: '', type: 'function', function: { name: '', arguments: '' } };
+    if (typeof part.id === 'string') call.id += part.id;
+    if (typeof part.function?.name === 'string') call.function.name += part.function.name;
+    if (typeof part.function?.arguments === 'string') call.function.arguments += part.function.arguments;
+    if (call.id.length > 128 || call.function.name.length > 64 || call.function.arguments.length > 300_000) throw new Error('Tool call exceeds the size limit.');
+    calls.set(index, call);
+  }
+}
+
+async function streamTurn(body: ReadableStream<Uint8Array>, send: EmitTurn) {
+  const calls = new Map<number, WireCall>();
+  let text = '';
+  let reason = '';
+  let done = false;
+  for await (const data of events(body)) {
+    if (data === '[DONE]') {
+      done = true;
+      break;
+    }
+    const event = JSON.parse(data);
+    if (event.error) throw new Error('Invalid reply.');
+    const { delta, finish_reason } = event.choices?.[0] ?? {};
+    if (delta?.tool_calls) appendCalls(calls, delta.tool_calls);
+    if (typeof delta?.reasoning_content === 'string' && delta.reasoning_content) send('tokens', { text: delta.reasoning_content, think: true, count: 0 });
+    if (typeof delta?.content === 'string' && delta.content) {
+      text += delta.content;
+      if (text.length > MAX_BODY) throw new Error('Generated text exceeds the size limit.');
+      send('tokens', { text: delta.content, count: 0 });
+    }
+    if (typeof finish_reason === 'string' && finish_reason) reason = finish_reason;
+  }
+  if (!done && !reason) throw new Error('Incomplete reply.');
+  const ordered = [...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
+  if (ordered.some((call) => !/^[\w.-]+$/.test(call.id)) || new Set(ordered.map((call) => call.id)).size !== ordered.length
+    || (ordered.length && reason !== 'tool_calls') || (!ordered.length && reason === 'tool_calls')) throw new Error('Incomplete tool call.');
+  return { text, calls: ordered, clipped: reason === 'length' };
+}
+
 export class ExternalModels {
   private readonly active = new Map<string, AbortController>();
+  private readonly pending = new Map<string, { call: string; finish: (allow: boolean) => void }>();
   private checking?: Promise<ModelStatus[]>;
 
-  constructor(private readonly endpoints: Endpoint[], private readonly emit: (event: Event) => void) {}
+  constructor(private readonly endpoints: Endpoint[], private readonly emit: (event: Event) => void, private readonly executeTool?: ExecuteTool) {}
 
   status(): Promise<ModelStatus[]> {
     this.checking ??= Promise.all(this.endpoints.map(async (endpoint) => ({
       id: endpoint.id, name: endpoint.name, context: endpoint.context, local: loopback(new URL(endpoint.baseUrl).hostname),
+      tools: endpoint.tools, vision: endpoint.vision, pc: endpoint.pc, video: endpoint.video,
       online: await modelId(endpoint, AbortSignal.timeout(2500)).then(() => true, () => false),
     }))).finally(() => { this.checking = undefined; });
     return this.checking;
@@ -117,6 +208,51 @@ export class ExternalModels {
     const current = this.active.get(id);
     current?.abort();
     return !!current;
+  }
+
+  decide(id: string, call: string, allow: boolean): boolean {
+    const entry = this.pending.get(id);
+    if (!entry || entry.call !== call) return false;
+    entry.finish(allow);
+    return true;
+  }
+
+  owns(id: string): boolean {
+    return this.active.has(id);
+  }
+
+  private async invoke(id: string, call: string, proposal: WireCall, agent: Fields, send: EmitTurn, signal: AbortSignal): Promise<string> {
+    const workspace = typeof agent.workspace === 'string' ? agent.workspace : undefined;
+    const browser = typeof agent.browser === 'string' && /^[\w-]{1,40}$/.test(agent.browser) ? agent.browser : undefined;
+    const tool = externalTool(proposal.function.name, proposal.function.arguments, workspace, agent.pc === true, agent.video === true);
+    if (!tool || !this.executeTool) return 'That tool or its arguments are not available. Do not retry the same request.';
+    const allowed = await new Promise<boolean>((resolve) => {
+      const abort = () => finish(false);
+      const finish = (allow: boolean) => {
+        this.pending.delete(id);
+        signal.removeEventListener('abort', abort);
+        resolve(allow);
+      };
+      if (signal.aborted) return resolve(false);
+      this.pending.set(id, { call, finish });
+      signal.addEventListener('abort', abort, { once: true });
+      send('tool_call', { call, ...tool, external: true });
+      send('tool_ask', { call, preview: JSON.stringify({ ...(workspace && tool.kind !== 'web' && tool.kind !== 'pc' ? { workspace } : {}), ...tool.args }, null, 2) });
+    });
+    signal.throwIfAborted();
+    if (!allowed) {
+      const text = 'The user denied this tool request. Do not repeat it.';
+      send('tool_result', { call, ok: false, denied: true, title: 'Denied', model: text });
+      return text;
+    }
+    send('tool_start', { call });
+    const start = Date.now();
+    const result = await this.executeTool({ id, call, name: tool.name, args: tool.args, workspace, browser }, signal)
+      .catch(() => ({ ok: false, title: 'Tool failed', text: 'The tool could not complete its action. Check the workspace or use a different input.' }));
+    signal.throwIfAborted();
+    const text = result.text.slice(0, 48_000);
+    send('tool_result', { call, ok: result.ok, title: result.title, detail: text, model: text, ms: Date.now() - start });
+    return text;
   }
 
   async generate(msg: Record<string, unknown>): Promise<void> {
@@ -131,9 +267,10 @@ export class ExternalModels {
     const controller = new AbortController();
     this.active.set(id, controller);
     try {
-      if (agent || !Array.isArray(messages) || !messages.length || messages.some((m) =>
-        !m || !['system', 'assistant', 'user'].includes(m.role) || typeof m.content !== 'string' || m.images || m.tool_calls)) {
-        send('error', { message: 'External models support text messages only. Start a new chat for conversations that use tools or images.' });
+      const history = wireMessages(messages, endpoint.vision);
+      const config = agent && typeof agent === 'object' && endpoint.tools && this.executeTool ? agent as Fields : null;
+      if (!history || (agent && !config) || (config?.pc && !endpoint.pc) || (config?.video && !endpoint.video) || (config?.pc && config.video)) {
+        send('error', { message: 'This external model configuration cannot handle these messages or this mode.' });
         return;
       }
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30 * 60_000)]);
@@ -143,41 +280,46 @@ export class ExternalModels {
         send('error', { message: `${endpoint.name} is offline or its model is unavailable. Check the server and external model configuration.` });
         return;
       }
-      const response = await fetch(`${endpoint.baseUrl}/chat/completions`, {
-        method: 'POST', redirect: 'error', signal,
-        headers: { ...headers(endpoint), 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-        body: JSON.stringify({
-          model: selected, stream: true,
-          messages: messages.map(({ role, content }) => ({ role, content })),
-          ...(typeof max_tokens === 'number' && Number.isSafeInteger(max_tokens) && max_tokens > 0 ? { max_tokens } : {}),
-        }),
+      const tools = config ? externalToolSpecs(typeof config.workspace === 'string' ? config.workspace : undefined, config.pc === true, config.video === true) : undefined;
+      if (config?.pc) history.unshift({
+        role: 'system',
+        content: 'You are PC Maxxer. Use only the supplied tools. Ask for the active window first, unless the user asked to open an app. Every action needs user approval; do not retry an action they denied. Never enter passwords, payment information, or commands. Review the window after each action and report only what succeeded.',
       });
-      if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
-        await response.body?.cancel();
-        send('error', { message: `${endpoint.name} did not return a streaming reply (HTTP ${response.status}).` });
-        return;
-      }
-      send('gen_start');
-      let finished = false;
-      let clipped = false;
-      for await (const data of events(response.body)) {
-        if (data === '[DONE]') {
-          finished = true;
-          break;
+      if (config?.video) history.unshift({
+        role: 'system',
+        content: 'Create a silent canvas animation using render_animation. Pass the full plain JavaScript source in content. Define const video = { width: 1080, height: 1920, fps: 24, duration: 5, background: "#141413" }; and function draw(ctx, t, W, H) { /* paint every frame based on t in seconds */ }. Follow the requested size and duration instead of the example values. Use standard Canvas 2D calls, no imports, network, audio, timers or state between frames. Call the tool to render the video before reporting completion. The user must approve the render.',
+      });
+      for (let turn = 0; turn <= MAX_TOOL_ROUNDS; turn++) {
+        const body = JSON.stringify({
+          model: selected, stream: true, messages: history, ...(tools && { tools }),
+          ...(typeof max_tokens === 'number' && Number.isSafeInteger(max_tokens) && max_tokens > 0 ? { max_tokens } : {}),
+        });
+        if (body.length > 24_000_000) throw new Error('External model request is too large.');
+        const response = await fetch(`${endpoint.baseUrl}/chat/completions`, {
+          method: 'POST', redirect: 'error', signal, body,
+          headers: { ...headers(endpoint), 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        });
+        if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+          await response.body?.cancel();
+          send('error', { message: `${endpoint.name} did not return a streaming reply (HTTP ${response.status}).` });
+          return;
         }
-        const event = JSON.parse(data);
-        const choice = event.choices?.[0];
-        if (event.error || choice?.delta?.tool_calls || choice?.finish_reason === 'tool_calls') throw new Error('Invalid reply.');
-        if (typeof choice?.delta?.reasoning_content === 'string' && choice.delta.reasoning_content) send('tokens', { text: choice.delta.reasoning_content, think: true, count: 0 });
-        if (typeof choice?.delta?.content === 'string' && choice.delta.content) send('tokens', { text: choice.delta.content, count: 0 });
-        if (choice?.finish_reason) {
-          finished = true;
-          clipped = choice.finish_reason === 'length';
+        send('gen_start');
+        const { text, calls, clipped } = await streamTurn(response.body, send);
+        signal.throwIfAborted();
+        if (!calls.length) {
+          send('done', { cancelled: false, ...(clipped ? { context_full: true } : {}) });
+          return;
+        }
+        if (!config || turn === MAX_TOOL_ROUNDS) break;
+        send('turn_end', { calls: calls.length });
+        history.push({ role: 'assistant', content: text || null, tool_calls: calls });
+        for (const [index, call] of calls.entries()) {
+          const result = await this.invoke(id, `external-${turn}-${index}`, call, config, send, signal);
+          history.push({ role: 'tool', tool_call_id: call.id, content: result });
         }
       }
-      if (!finished) throw new Error('Incomplete reply.');
-      signal.throwIfAborted();
-      send('done', { cancelled: false, ...(clipped ? { context_full: true } : {}) });
+      send('error', { message: config ? 'The external model reached the tool round limit.' : 'The external model requested tools while tools were disabled.' });
     } catch {
       if (controller.signal.aborted) send('done', { cancelled: true });
       else send('error', { message: `${endpoint.name} could not complete its streaming reply.` });

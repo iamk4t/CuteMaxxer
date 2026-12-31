@@ -678,7 +678,7 @@ export class AgentBrowser {
     return { ok: false, text: `There is no element [${ref}]. Use only the numbers in this list:\n\n${await this.snapshot(false).catch(() => '')}`, title: `Element ${ref} not found` };
   }
 
-  async run(args: Record<string, string>, ctx: { workspace?: string; focus?: string } = {}): Promise<BrowserResult> {
+  async run(args: Record<string, string>, ctx: { workspace?: string; focus?: string; signal?: AbortSignal } = {}): Promise<BrowserResult> {
     const action = String(args.action ?? '').trim().toLowerCase();
     const ref = Number(args.ref);
     const focus = String(ctx.focus ?? '');
@@ -695,14 +695,18 @@ export class AgentBrowser {
         let r: Found = { results: [], blocked: false };
         let checks = 0;
         for (const site of searchOrder(this.engine)) {
+          ctx.signal?.throwIfAborted();
           r = { results: [], blocked: false };
           try {
             await this.load(SEARCH[site] + encodeURIComponent(q));
+            ctx.signal?.throwIfAborted();
             if (await this.js<boolean>(REJECT).catch(() => false)) await sleep(1200);
             for (let i = 0; i < 10 && !r.results.length && !r.blocked && !this.failed; i++) {
+              ctx.signal?.throwIfAborted();
               if (i) await sleep(400);
               r = await this.js<Found>(RESULTS).catch(() => r);
             }
+            ctx.signal?.throwIfAborted();
             if (r.results.length && r.results.length < 6) {
               await sleep(500);
               const more = await this.js<Found>(RESULTS).catch(() => r);
@@ -719,6 +723,7 @@ export class AgentBrowser {
               this.links.delete(k);
             }
           } catch {
+            ctx.signal?.throwIfAborted();
             r = { results: [], blocked: false };
           }
           if (r.results.length) {

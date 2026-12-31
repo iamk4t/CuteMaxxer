@@ -329,7 +329,7 @@ export class VideoMaker {
     return path.join(dir, `${base}-${Date.now()}.mp4`);
   }
 
-  async render(scriptArg: string, workspace: string, onProgress: (p: number) => void, outDir?: string, opts: { size?: { width: number; height: number }; format?: string; voice?: string; length?: number; sound?: boolean } = {}): Promise<VideoToolResult> {
+  async render(scriptArg: string, workspace: string, onProgress: (p: number) => void, outDir?: string, opts: { size?: { width: number; height: number }; format?: string; voice?: string; length?: number; sound?: boolean; signal?: AbortSignal } = {}): Promise<VideoToolResult> {
     const ws = path.resolve(workspace);
     const said = scriptArg.trim().replace(/^["']|["']$/g, '');
     let script = path.resolve(ws, process.platform === 'win32' ? said.replace(/([^\\/.])\.+(?=[\\/])/g, '$1') : said);
@@ -353,7 +353,7 @@ export class VideoMaker {
     const dir = path.dirname(script);
     const base = path.basename(script).replace(/\.(video\.)?m?js$/i, '');
     const started = Date.now();
-    const result = await this.runWindow({ script: text, name: path.basename(script), dir, workspace: ws, size: opts.size, format: opts.format, voice: opts.voice, length: opts.length, sound: opts.sound }, onProgress);
+    const result = await this.runWindow({ script: text, name: path.basename(script), dir, workspace: ws, size: opts.size, format: opts.format, voice: opts.voice, length: opts.length, sound: opts.sound }, onProgress, opts.signal);
     if (!result.ok || !result.mp4) {
       const why = result.error ?? 'Rendering failed.';
       const line = Number(/\(line (\d+)\)/.exec(why)?.[1] ?? 0);
@@ -361,6 +361,7 @@ export class VideoMaker {
     }
     const out = outDir ? await this.outputPath(outDir, base, script) : path.join(dir, `${base}.mp4`);
     try {
+      opts.signal?.throwIfAborted();
       await fs.writeFile(out, Buffer.from(result.mp4));
     } catch (e) {
       return fail(`The video could not be saved: ${e instanceof Error ? e.message : String(e)}`);
@@ -418,7 +419,8 @@ export class VideoMaker {
     return { ok: true, video: { path: out, name: path.basename(out), script: prompt, thumb, width: result.width ?? clip.width, height: result.height ?? clip.height, fps: result.fps ?? clip.fps, duration: result.duration ?? clip.frames / clip.fps, bytes: result.mp4.byteLength, codec: result.codec ?? '', audio: !!result.audio, created: Date.now() } };
   }
 
-  private async runWindow(job: Omit<Pending, 'resolve' | 'touch' | 'begun' | 'missing'>, onProgress: (p: number) => void): Promise<RunResult> {
+  private async runWindow(job: Omit<Pending, 'resolve' | 'touch' | 'begun' | 'missing'>, onProgress: (p: number) => void, signal?: AbortSignal): Promise<RunResult> {
+    if (signal?.aborted) return { ok: false, error: 'Rendering cancelled.' };
     const win = new BrowserWindow({
       show: false,
       width: 320,
@@ -437,8 +439,10 @@ export class VideoMaker {
       return await new Promise<RunResult>((resolve) => {
         const done = (r: RunResult) => {
           clearInterval(watch);
+          signal?.removeEventListener('abort', abort);
           resolve(r);
         };
+        const abort = () => done({ ok: false, error: 'Rendering cancelled.' });
         const watch = setInterval(() => {
           if (!ready && Date.now() - started > START_LIMIT_MS) {
             done({ ok: false, error: `The video renderer did not start${hint ? ` (${hint})` : ''}. ${NOT_THE_SCRIPT}` });
@@ -447,6 +451,7 @@ export class VideoMaker {
           if (Date.now() - last > IDLE_LIMIT_MS) done({ ok: false, error: 'Rendering stopped responding. draw() may contain an endless loop or be far too slow; simplify it and render again.' });
           else if (Date.now() - started > TOTAL_LIMIT_MS) done({ ok: false, error: 'Rendering took longer than 20 minutes and was stopped. Make the video shorter or simpler.' });
         }, 1000);
+        signal?.addEventListener('abort', abort, { once: true });
         win.webContents.on('preload-error', (_e, _p, err) => { hint ||= err.message.slice(0, 200); });
         win.webContents.on('console-message', (d) => { if (!ready && d.level === 'error') hint ||= d.message.slice(0, 200); });
         win.webContents.on('render-process-gone', (_e, d) => done({ ok: false, error: `The renderer crashed (${d.reason}). The script may use too much memory.` }));

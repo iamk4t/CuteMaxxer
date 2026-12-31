@@ -2,7 +2,7 @@
 
 This community fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer) lets you use your existing **OpenAI-compatible model server** in LocalMaxxer’s chat and MaxxBot interface. Keep your own launcher and inference settings: add your endpoints, pick a model in the app, and see which servers are online.
 
-**Preview:** Streaming text chat and text-only MaxxBots work with external servers. External tool calls, PC actions, vision, and video aren’t supported yet. Local servers can stay on your machine; hosted servers receive the messages you send them.
+**Preview:** Bring your own model for streaming chat, MaxxBots with approved tools, PC Maxxer (Text), image input, and scripted video. Enable the features your server can handle. Local servers can stay on your machine; hosted servers receive the inputs you send them.
 
 **[Configure an external model](#external-models-fork-preview)** · **[How detection works](#how-detection-works)** · **[Build this fork](#build-from-source)** · **[Original LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)**
 
@@ -23,13 +23,24 @@ This community fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)
 
    ```json
    [
-     { "id": "local-fast", "name": "Local Fast", "baseUrl": "http://127.0.0.1:8894/v1", "context": 65536 },
+     { "id": "local-fast", "name": "Local Fast", "baseUrl": "http://127.0.0.1:8894/v1", "context": 65536, "tools": true, "pc": true, "video": true },
      { "id": "local-quality", "name": "Local Quality", "baseUrl": "http://127.0.0.1:8893/v1", "model": "my-quality-model" }
    ]
    ```
 
    Use a unique `id` for each entry, the `name` you want displayed, and your server’s actual `baseUrl`. Leave off `model` to use the first ID returned by the server, or set it to an exact ID from the model list. `context` defaults to 32768. It helps the app manage chat history; the server controls the actual context limit and generation settings.
 4. Start your server the usual way, then open the fork. Click the **model picker** next to the chat box, or choose the entry under **Model** in a MaxxBot’s settings. Restart the app after editing the JSON. You can start or stop a configured server while the app is open.
+
+### Enable tools, PC Maxxer, vision, or video
+
+| Add to a model entry | How to use it |
+|---|---|
+| `"tools": true` | Pick the model in MaxxBot, or turn on **Tools** in chat. The model can ask to search the web, read a text file, or create a new text file. Select a working folder for file tools. Every action asks for approval. |
+| `"pc": true` and `"tools": true` | For a loopback server, pick the model and turn on **PC Maxxer (Text)**. The preview can ask to inspect accessible controls, open an installed app, click a control, or type into a field. Each action needs approval, and the window must still match for clicking or typing. |
+| `"vision": true` | Attach an image in a chat with that model. Only enable this if the server accepts OpenAI-style `image_url` inputs. |
+| `"video": true` and `"tools": true` | Pick the model in **Video** to have it write a canvas animation and ask to render a silent MP4 locally. |
+
+Tools, PC Maxxer, and scripted video require the server to support streaming tool calls. The external preview does not include shell commands, unrestricted desktop automation, PC Maxxer (Voice), or remote image and video generation. LocalMaxxer’s native models still have their original feature sets.
 
 ### Connect a hosted server
 
@@ -41,7 +52,7 @@ Use the same file with an HTTPS `baseUrl`. If the service needs an API key, set 
 ]
 ```
 
-Plain HTTP is allowed for `127.0.0.1` and `[::1]`. Other hosts, including servers on another machine, require HTTPS. Hosted models must be selected manually. They receive the messages, relevant chat history, or bot instructions sent to them.
+Plain HTTP is allowed for `127.0.0.1` and `[::1]`. Other hosts, including servers on another machine, require HTTPS. Hosted models must be selected manually. They receive the messages, relevant history, bot instructions, attached images when vision is enabled, and results of approved tools sent to them.
 
 ### How detection works
 

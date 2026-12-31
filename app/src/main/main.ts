@@ -1,4 +1,7 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, protocol, session, shell, systemPreferences } from 'electron';
+import { execFile } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import { readAttachment } from './attach.js';
 import { UpdateInfo, checkUpdate, installUpdate, version } from './update.js';
 import * as crypto from 'node:crypto';
@@ -18,6 +21,7 @@ import { mediaList, openMedia } from './media';
 import { GgufProbe, headerFile, hubSearch, probeGguf, quantVariants, repoListing } from './hub';
 import { EngineProcess } from './engine';
 import { ExternalModels, parseEndpoints } from './externalModels';
+import { desktopArgs, workspaceTool, type ExternalToolCall } from './externalTools';
 import { PcOverlay } from './pcOverlay';
 import { Skills } from './skills';
 import { Vault, WipeJob, runPendingWipe, scheduleWipe, validPin } from './vault';
@@ -47,7 +51,7 @@ function externalEndpoints() {
     return [];
   }
 }
-const externalModels = new ExternalModels(externalEndpoints(), toUI);
+const externalModels = new ExternalModels(externalEndpoints(), toUI, executeExternalTool);
 
 const CSP = [
   "default-src 'none'",
@@ -188,6 +192,50 @@ function browserOf(owner: string): AgentBrowser {
 }
 function closeBrowsers(): void {
   for (const b of browsers.values()) b.close();
+}
+async function executeExternalTool(call: ExternalToolCall, signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (call.name.startsWith('pc_')) {
+    const args = desktopArgs(call);
+    if (!args) return { ok: false, title: 'PC action denied', text: 'Use an installed app name or a valid control and window from the current view.' };
+    const host = win?.isFocused() ? win : null;
+    try {
+      if (host) {
+        host.minimize();
+        await delay(350, undefined, { signal });
+      }
+      const { stdout } = await promisify(execFile)(enginePath(), args, {
+        env: { ...process.env, LMX_HOST_PID: String(process.pid) }, signal, timeout: 20_000, windowsHide: true, maxBuffer: 128_000,
+      });
+      return { ok: true, title: 'PC action completed', text: stdout.trim() };
+    } catch (error) {
+      const stderr = typeof error === 'object' && error && 'stderr' in error ? String(error.stderr).trim() : '';
+      return { ok: false, title: 'PC action failed', text: stderr || 'The action was stopped, timed out, or could not be completed.' };
+    } finally {
+      if (host && !host.isDestroyed() && host.isMinimized()) host.restore();
+    }
+  }
+  if (call.name === 'web_search') return browserOf(call.browser ?? '').run({ action: 'search', query: call.args.query }, { signal });
+  if (call.name === 'render_animation') {
+    const root = videoProjectsDir();
+    await fs.mkdir(root, { recursive: true });
+    const dir = await fs.mkdtemp(path.join(root, 'external-'));
+    const script = path.join(dir, 'animation.js');
+    signal.throwIfAborted();
+    await fs.writeFile(script, call.args.content, { encoding: 'utf8', flag: 'wx' });
+    const prefs = { ...videoPrefs };
+    const result = await videoMaker.render(script, dir, (pct) => toUI({ type: 'video_progress', id: call.id, call: call.call, pct }), videosDir(), {
+      size: FORMAT_SIZES[prefs.fmt], format: prefs.fmt, voice: 'off', sound: false, signal,
+      length: prefs.len === 'auto' ? undefined : Number(prefs.len),
+    });
+    if (result.ok && result.video && !signal.aborted) {
+      const v = result.video;
+      toUI({ type: 'video_done', id: call.id, call: call.call, video: v, url: videoMaker.mediaUrl(ORIGIN, v.path),
+        thumbUrl: v.thumb ? videoMaker.mediaUrl(ORIGIN, v.thumb) : null });
+    }
+    return result;
+  }
+  return workspaceTool(call, signal);
 }
 setInterval(() => {
   const busy = new Set(owners.values());
@@ -753,6 +801,9 @@ ipcMain.handle('lmx:videoPrefs', (e, p: unknown) => {
       if (typeof type !== 'string' || !ALLOWED.has(type)) return false;
       const request = msg as Record<string, unknown>;
       if (type === 'cancel' && typeof request.id === 'string' && externalModels.cancel(request.id)) return true;
+      if (type === 'tool_decision' && typeof request.id === 'string' && externalModels.owns(request.id)) {
+        return typeof request.call === 'string' && externalModels.decide(request.id, request.call, request.allow === true);
+      }
       if (type === 'generate' && typeof request.model === 'string' && request.model.startsWith('external:')) {
         if (typeof request.id !== 'string') return false;
         void externalModels.generate(request);

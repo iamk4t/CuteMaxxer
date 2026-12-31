@@ -97,6 +97,10 @@ export interface ExternalModelStatus {
   context: number;
   online: boolean;
   local: boolean;
+  tools: boolean;
+  vision: boolean;
+  pc: boolean;
+  video: boolean;
 }
 
 export interface LmxBridge {
@@ -311,6 +315,8 @@ export interface ModelRec {
   thinks?: boolean;
   own?: boolean;
   external?: boolean;
+  externalPc?: boolean;
+  externalVideo?: boolean;
   maker: string;
   released: string;
   context: string;

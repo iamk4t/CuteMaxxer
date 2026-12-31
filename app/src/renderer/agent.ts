@@ -5,6 +5,7 @@ import { codePre, liveArgs, liveCode, repaint, stepLines } from './code.js';
 export type StepStatus = 'prep' | 'pending' | 'ask' | 'running' | 'done' | 'error' | 'denied' | 'question';
 
 export interface Step {
+  external?: boolean;
   t: 'text' | 'tool';
   hush?: boolean;
   turn: number;
@@ -166,12 +167,12 @@ export function toolRow(s: Step, on: ToolHandlers): HTMLElement {
 function finishRow(row: HTMLElement, s: Step, on: ToolHandlers): HTMLElement {
   if (s.status === 'ask') {
     const act = s.args?.action;
-    const what = s.kind === 'exec' ? 'run this command' : s.kind === 'edit' ? (s.name === 'write' || s.name === 'write_file' ? 'write this file' : 'make this edit') : s.kind === 'web' ? (act === 'type' ? 'type this into the page' : act === 'click' ? 'click this on the page' : 'press this key on the page') : 'do this';
+    const what = s.external ? (s.label ?? 'use this tool').toLowerCase() : s.kind === 'exec' ? 'run this command' : s.kind === 'edit' ? (s.name === 'write' || s.name === 'write_file' ? 'write this file' : 'make this edit') : s.kind === 'web' ? (act === 'type' ? 'type this into the page' : act === 'click' ? 'click this on the page' : 'press this key on the page') : 'do this';
     row.append(
       h('div', { class: 'tool-ask' },
         h('span', { class: 'ask-text' }, `Allow the AI to ${what}?`),
         h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => on.decide(s, false, false) }, 'Deny'),
-        h('button', { class: 'btn btn-sm btn-ghost', type: 'button', title: 'Allow this kind of action for the rest of this chat', onclick: () => on.decide(s, true, true) }, 'Allow for this chat'),
+        !s.external ? h('button', { class: 'btn btn-sm btn-ghost', type: 'button', title: 'Allow this kind of action for the rest of this chat', onclick: () => on.decide(s, true, true) }, 'Allow for this chat') : null,
         h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: () => on.decide(s, true, false) }, 'Allow'),
       ),
     );

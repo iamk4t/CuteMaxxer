@@ -346,7 +346,8 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
   let videoDraft: { id: string; folder: string } | null = null;
   let pcOn = false;
   const qwenPicked = (): boolean => hasQwen4() && /^qwen4/i.test(pickedModel()?.id ?? '');
-  const isPcChat = (): boolean => qwenPicked() && !isVideoChat() && !!(current ? current.pc ?? pcOn : pcOn);
+  const pcCapable = (m: ModelRec | null): boolean => !!m && (m.external ? !!m.externalPc : hasQwen4() && /^qwen4/i.test(m.id));
+  const isPcChat = (): boolean => pcCapable(model()) && !isVideoChat() && !!(current ? current.pc ?? pcOn : pcOn);
   const pcModel = () => ctx.plan.models.find((m) => /^qwen4/i.test(m.id)) ?? null;
   const PC_MIN_CTX = 32768;
   let videosRoot: string | null = null;
@@ -382,8 +383,8 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     return true;
   };
   syncOwn();
-  const externalModels: ModelRec[] = (ctx.external ?? []).map(({ id, name, context }) => ({
-    id, name, tools: false, external: true, maker: 'External API', released: '', context: `${Math.round(context / 1024)}K`,
+  const externalModels: ModelRec[] = (ctx.external ?? []).map(({ id, name, context, tools, vision, pc, video }) => ({
+    id, name, tools, vision, external: true, externalPc: pc, externalVideo: video, maker: 'External API', released: '', context: `${Math.round(context / 1024)}K`,
     blurb: 'Runs on an external API server.', aa_index: null, available_in: '', fits: true, best: false, fastest: false,
     context_max: context, context_max_model: context,
   }));
@@ -391,7 +392,11 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
   const findModel = (id: string | null | undefined) => ctx.plan.models.find((m) => m.id === id) ?? externalModels.find((m) => m.id === id);
   const localExternal = new Set((ctx.external ?? []).filter((m) => m.local).map((m) => m.id));
   let externalOnline = new Set((ctx.external ?? []).filter((m) => m.online).map((m) => m.id));
-  const externalStatus = (id: string) => externalOnline.has(id) ? 'Online · text only' : 'Offline · start its server';
+  const externalStatus = (id: string) => {
+    if (!externalOnline.has(id)) return 'Offline · start its server';
+    const m = findModel(id);
+    return ['Online', 'Text', ...(m?.tools ? ['Tools'] : []), ...(m?.vision ? ['Vision'] : [])].join(' · ');
+  };
   const isHere = (id: string): boolean => id.startsWith('external:') ? externalOnline.has(id) : downloaded.has(id) || variantsOf(id).some((v) => v.status === 'done');
 
   async function refreshExternal(): Promise<void> {
@@ -426,8 +431,8 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       ?? (begun(own) ? own : ctx.plan.models.find(begun)) ?? offer ?? best ?? null;
   };
   const botHere = (): Bot | null => (current?.jobId ? jobs.find((b) => b.id === current!.jobId) ?? null : null);
-  const canVideo = (m: ModelRec | null | undefined): boolean => !!m && /^qwen/i.test(m.id) && m.tools !== false;
-  const videoModel = (): ModelRec | null => (canVideo(pickedModel()) ? pickedModel() : ctx.plan.models.find((m) => canVideo(m) && isHere(m.id)) ?? ctx.plan.models.find(canVideo) ?? null);
+  const canVideo = (m: ModelRec | null | undefined): boolean => !!m && (m.external ? !!m.externalVideo : /^qwen/i.test(m.id) && m.tools !== false);
+  const videoModel = (): ModelRec | null => (canVideo(pickedModel()) ? pickedModel() : allModels().find((m) => canVideo(m) && isHere(m.id)) ?? ctx.plan.models.find(canVideo) ?? null);
   const model = () => {
     const b = botHere();
     return (b && !isVideoChat() ? botModel(b) : null) ?? (isVideoChat() ? videoModel() ?? pickedModel() : pickedModel());
@@ -464,12 +469,12 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     }
     renderControls();
   };
-  const videoNote = (c: Chat): string => {
+  const videoNote = (c: Chat, silent = false): string => {
     const f = VIDEO_FORMATS.find((x) => x.id === (c.vfmt ?? 'tiktok')) ?? VIDEO_FORMATS[0];
     const cs = customSecs(c.vlen);
     const l = cs ? { id: String(cs), label: `${cs} s`, note: `exactly ${cs} seconds (video.duration = ${cs})` } : VIDEO_LENGTHS.find((x) => x.id === (c.vlen ?? 'auto'));
-    const soundOff = (c.vsound ?? 'on') === 'off';
-    const v = voiceReady() ? VIDEO_VOICES.find((x) => x.id === c.voice) : undefined;
+    const soundOff = silent || (c.vsound ?? 'on') === 'off';
+    const v = !silent && voiceReady() ? VIDEO_VOICES.find((x) => x.id === c.voice) : undefined;
     const dims = f.id === 'youtube' ? [1920, 1080] : f.id === 'square' ? [1080, 1080] : [1080, 1920];
     const parts = [`Format: ${f.note}. Use exactly video = { width: ${dims[0]}, height: ${dims[1]} } and lay every shot out for that shape (the app renders at this size).`];
     if (l?.note) parts.push(`Length: ${l.note}.`);
@@ -709,7 +714,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     }
     ctx.modelId = id;
     store.save('model', id);
-    if (!/^qwen4/i.test(id)) {
+    if (!pcCapable(findModel(id) ?? null)) {
       pcOn = false;
       if (current?.pc) current.pc = false;
     }
@@ -763,7 +768,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       sections: () => [{
         title: 'Tools in this chat',
         items: [
-          { label: 'On', sub: 'The AI can work with files, run commands and use the web for agentic tasks.', checked: tOn, onClick: () => setChatTools(true) },
+          { label: 'On', sub: m?.external ? 'Approve web searches and actions in your selected folder.' : 'The AI can work with files, run commands and use the web for agentic tasks.', checked: tOn, onClick: () => setChatTools(true) },
           { label: 'Off', sub: 'Runs faster, but the AI can only chat. It cannot do agentic tasks.', checked: !tOn, onClick: () => setChatTools(false) },
         ],
       }],
@@ -777,7 +782,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
               ...(ws ? [{ label: wsName, sub: ws, icon: 'folder', checked: true, onClick: () => void window.lmx.showItem(ws) }] : []),
               { label: ws ? 'Change folder…' : 'Choose a folder…', icon: 'edit', onClick: () => void pickFolder() },
             ],
-            note: 'The AI reads, writes and runs commands in this folder.',
+            note: m?.external ? 'The model can read text files and create new ones with your approval.' : 'The AI reads, writes and runs commands in this folder.',
           }],
         })
       : null;
@@ -798,7 +803,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
           }],
         })
       : null;
-    const permPop = tOn
+    const permPop = tOn && !m?.external
       ? iconPop({
           icon: permMode === 'bypass' ? 'unlock' : 'shield', tip: permMode === 'bypass' ? 'Permissions: Bypass' : 'Permissions: Ask first', on: permMode === 'ask', width: 300,
           sections: () => [{
@@ -849,8 +854,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
         h('span', { class: 'vid-row-sep' }),
         lenSel,
         ...(secs ? [secs] : []),
-        soundBtn,
-        vidVoice.el,
+         ...(m?.external ? [h('span', { class: 'vid-word', title: 'The external model writes a silent animation for the local renderer.' }, 'Silent animation')] : [soundBtn, vidVoice.el]),
       ));
       if (isEmptyChat()) {
         vidRow.append(
@@ -874,11 +878,11 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     const pcIc = pcMark(16);
     pcIc.classList.toggle('dim', !pcNow);
     const pcPop = iconPop({
-          icon: pcIc, tip: !hasQwen4() ? 'PC Maxxer needs Qwen 4. Download it in Settings.' : !qwenPicked() ? 'PC Maxxer works with Qwen 4 only. Pick Qwen 4 first.' : pcNow ? 'PC Maxxer (Text): on' : 'PC Maxxer (Text): off', on: pcNow, disabled: !!active || !qwenPicked(), width: 320,
+          icon: pcIc, tip: !pcCapable(m) ? 'Pick a model that supports PC Maxxer.' : pcNow ? 'PC Maxxer (Text): on' : 'PC Maxxer (Text): off', on: pcNow, disabled: !!active || !pcCapable(m), width: 320,
           sections: () => [{
             title: 'PC Maxxer (Text)',
             items: [
-              { label: 'On', sub: 'Qwen 4 uses your computer: it reads the screen, clicks, types and opens apps while you watch. Esc stops it.', checked: pcNow, onClick: () => void setChatPc(true) },
+              { label: 'On', sub: m?.external ? 'Approve each action to let this model read controls, open apps, click, or type.' : 'Qwen 4 uses your computer: it reads the screen, clicks, types and opens apps while you watch. Esc stops it.', checked: pcNow, onClick: () => void setChatPc(true) },
               { label: 'Off', sub: 'A normal chat. Tools and files work as usual.', checked: !pcNow, onClick: () => void setChatPc(false) },
             ],
           }],
@@ -894,7 +898,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     drawSend();
     renderMeter();
     renderAttach();
-    input.placeholder = isPcChat() ? (current?.messages.length ? 'Tell Qwen 4 what to do next' : 'Tell Qwen 4 what to do, like “open Notepad and write a shopping list”') : isVideoChat() ? (current?.messages.length ? 'Ask for changes to the video' : 'Describe your video') : botHere() ? `Message ${botHere()!.name}` : `Message ${m ? short(m).trim().split(/[\s_-]+/)[0] : 'the model'}`;
+    input.placeholder = isPcChat() ? (current?.messages.length ? 'Tell the model what to do next' : 'Tell the model what to do, like “open Notepad”') : isVideoChat() ? (current?.messages.length ? 'Ask for changes to the video' : 'Describe your video') : botHere() ? `Message ${botHere()!.name}` : `Message ${m ? short(m).trim().split(/[\s_-]+/)[0] : 'the model'}`;
   }
 
   const canSkill = () => !isVideoChat() && !isPcChat() && !current?.jobId;
@@ -967,7 +971,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     } else {
       toolsOn = v;
     }
-    toast(v ? 'Tools on: the AI can work with files, commands and the web.' : 'Tools off: faster replies, chat only.');
+    toast(v ? (model()?.external ? 'Tools on: approve web searches and workspace file actions.' : 'Tools on: the AI can work with files, commands and the web.') : 'Tools off: faster replies, chat only.');
     renderControls();
   }
 
@@ -1943,7 +1947,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     decide: (s, allow, always) => {
       if (!active || !s.call) return;
       send({ type: 'tool_decision', id: active.id, call: s.call, allow, always });
-      if (allow && always && active.chat && s.name) {
+      if (allow && always && !s.external && active.chat && s.name) {
         active.chat.allow = Array.from(new Set([...(active.chat.allow ?? []), s.name]));
       }
       s.status = allow ? 'running' : 'denied';
@@ -2978,14 +2982,9 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
 
   async function setChatPc(v: boolean) {
     if (v) {
-      const q = pcModel();
       if (!(await pcAllowed(false))) return;
-      if (!q || !hasQwen4()) {
-        toast('PC Maxxer needs Qwen 4. Download it in Settings → Models first.');
-        return;
-      }
-      if (!qwenPicked()) {
-        toast('PC Maxxer works with Qwen 4 only. Pick Qwen 4 first.');
+      if (!pcCapable(model())) {
+        toast('Pick a model that supports PC Maxxer first.');
         return;
       }
     }
@@ -2995,7 +2994,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     } else {
       pcOn = v;
     }
-    toast(v ? 'PC Maxxer (Text) on: Qwen 4 uses your computer in this chat. Esc stops it.' : 'PC Maxxer (Text) off: back to a normal chat.');
+    toast(v ? (model()?.external ? 'PC Maxxer is on. Approve each action as it appears.' : 'PC Maxxer (Text) on: Qwen 4 uses your computer in this chat. Esc stops it.') : 'PC Maxxer (Text) off: back to a normal chat.');
     renderAll();
   }
   function newChat() {
@@ -3118,7 +3117,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       toast(m?.external ? `Start the server for ${m.name}, then send your message.` : `Download ${short(m)} first — open Models to get it.`);
       return;
     }
-    if (isPcChat()) {
+    if (isPcChat() && !m.external) {
       const q = pcModel();
       if (!(await pcAllowed(false))) return;
       if (!q || !isHere(q.id)) {
@@ -3130,8 +3129,8 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
         return;
       }
     }
-    if (isVideoChat() && m.tools === false) {
-      toast(`${short(m)} cannot make videos. Switch to Qwen 4 in the model picker.`);
+    if (isVideoChat() && !canVideo(m)) {
+      toast(`${short(m)} cannot make videos. Pick a model that supports video.`);
       return;
     }
     if (isVideoChat() && !current) {
@@ -3152,7 +3151,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
         return;
       }
     }
-    if (!isVideoChat() && !isPcChat() && chatTools() && m.tools !== false && !folderOf()) {
+    if (!m.external && !isVideoChat() && !isPcChat() && chatTools() && m.tools !== false && !folderOf()) {
       toast('Choose a folder for the AI to work in first.');
       if (!(await pickFolder())) return;
     }
@@ -3214,21 +3213,25 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     const m = (opts.model ? findModel(opts.model) : null) ?? (chat && !chat.video ? pickedModel() : model());
     return chat?.video && !canVideo(m) ? videoModel() ?? m : m;
   };
-  const pcRun = (chat: Chat, m: ModelRec) => !chat.video && !!(chat.pc ?? pcOn) && hasQwen4() && /^qwen4/i.test(m.id);
+  const pcRun = (chat: Chat, m: ModelRec) => !chat.video && !!(chat.pc ?? pcOn) && pcCapable(m);
   const roomFor = (chat: Chat, m: ModelRec) => (chat.video ? Math.max(contextLen(), Math.min(VIDEO_MIN_CTX, ctxMax())) : pcRun(chat, m) ? Math.max(contextLen(), Math.min(PC_MIN_CTX, ctxMax())) : Math.min(chat.ctx ?? defaultContext(m), m.context_max ?? 32768));
 
   function requestFor(chat: Chat, m: ModelRec, id: string, list: EngineMsg[], opts: RunOpts) {
     const usePc = pcRun(chat, m);
     const useTools = usePc || ((opts.tools ?? chat.tools ?? toolsOn) && m.tools !== false);
     const messages = [...list];
-    if (chat.video) messages.unshift({ role: 'system', content: videoNote(chat) });
+    if (chat.video) messages.unshift({ role: 'system', content: videoNote(chat, !!m.external) });
     if (opts.skill?.note) messages.unshift({ role: 'system', content: opts.skill.note });
     if (opts.note && !usePc) messages.unshift({ role: 'system', content: opts.note });
     const used = chat.messages.some((x) => x.steps?.some((s) => s.t === 'tool' && s.name));
     return {
       type: 'generate', id, chat: chat.id, messages, effort: opts.thinking !== undefined ? (opts.thinking ? 'high' : 'off') : effort, model: m.id, context: roomFor(chat, m), variant: variantOf(m.id) ?? undefined, turbo: turboOf(m.id),
       think_limit: THINK[thinkLimit()], plain: !useTools, ...(opts.wrap ? { summary: true, max_tokens: 500 } : {}),
-      agent: usePc ? { workspace: agentCfg?.workspace, bypass: true, pc: true, quiet: !!chat.jobId } : useTools ? { workspace: chat.folder ?? agentCfg?.workspace, allow: chat.allow ?? [], bypass: (opts.perm ?? permMode) === 'bypass', research: RESEARCH[research()], video: !!chat.video, bot: botRun?.chat === chat, browser: chat.jobId, skills: opts.skill?.dirs ?? [], used } : undefined,
+      agent: usePc ? { workspace: m.external ? undefined : agentCfg?.workspace, bypass: !m.external, pc: true, quiet: !!chat.jobId } : useTools ? {
+        workspace: m.external ? chat.folder : chat.folder ?? agentCfg?.workspace, allow: chat.allow ?? [],
+        bypass: !m.external && (opts.perm ?? permMode) === 'bypass', research: RESEARCH[research()],
+        video: !!chat.video, bot: botRun?.chat === chat, browser: chat.jobId, skills: opts.skill?.dirs ?? [], used,
+      } : undefined,
     };
   }
 
@@ -3247,7 +3250,9 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       const own = botRun?.chat === chat;
       const baton = own && cycleRun?.baton ? cycleRun.baton : undefined;
       void (bot.skill ? window.lmx.skillRaw(bot.skill) : Promise.resolve(null)).then(crew.mine((skill: string | null) => {
-        if (!active && (!own || botRun?.chat === chat)) run(chat, { ...opts, note: botNote(bot, skill, baton, !!findModel(opts.model)?.external) });
+        const external = findModel(opts.model);
+        const mode = external?.external ? (external.tools ? 'external-tools' : 'text') : 'native';
+        if (!active && (!own || botRun?.chat === chat)) run(chat, { ...opts, note: botNote(bot, skill, baton, mode) });
       }));
       return;
     }
@@ -3380,13 +3385,20 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
         s = { t: 'tool', turn: Math.max(0, a.turn - 1) };
         st.push(s);
       }
-      Object.assign(s, { call: m.call, name: m.name, kind: m.kind, label: m.label, args: m.args, status: 'pending', live: undefined });
+      Object.assign(s, { call: m.call, name: m.name, kind: m.kind, label: m.label, args: m.args, external: m.external === true, status: 'pending', live: undefined });
       renderTasks();
     } else if (m.type === 'tool_ask') {
       const s = find();
       if (s) {
         s.status = 'ask';
         s.preview = m.preview;
+        if (s.external && a.chat && a.chat === current) {
+          const body = msgs.querySelector<HTMLElement>(`[data-i="${a.chat.messages.indexOf(a.msg)}"] .agent-steps`);
+          if (body) {
+            a.body = body;
+            renderSteps(body, a.msg, true);
+          }
+        }
         if (botRun && botRun.chat === a.chat) tellUser(botRun.bot, `May I do this? ${stepTitle(s)}`, true);
       }
     } else if (m.type === 'tool_start') {
@@ -3846,7 +3858,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     const usable = (x: ModelRec | null | undefined): x is ModelRec => !!x && x.runs !== false && x.tools !== false && isHere(x.id) && (kind !== 'video' || canVideo(x));
     const cur = pickedModel();
     if (usable(cur)) return cur;
-    const all = ctx.plan.models.filter(usable);
+    const all = allModels().filter((m) => !m.external && usable(m));
     return all.find((x) => /qwen/i.test(x.id)) ?? all[0] ?? null;
   }
   function botModel(b: Bot): ModelRec | null {
@@ -4277,7 +4289,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     if (!m.external && loadedId !== m.id) loading = true;
     renderControls();
     renderAll();
-    const q = requestFor(chat, m, id, [...(whole ? list : digest(list, plan.notes)), { role: 'user', content: COMPACT_ASK }], opts);
+    const q = requestFor(chat, m, id, [...(whole ? list : digest(list, plan.notes)), { role: 'user', content: COMPACT_ASK }], m.external ? { ...opts, tools: false } : opts);
     whenFree(() => send(pcRun(chat, m) ? { ...q, agent: undefined, effort: 'off', max_tokens: out, summary: true } : { ...q, max_tokens: out, summary: true }), id);
     return true;
   }

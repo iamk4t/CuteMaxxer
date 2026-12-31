@@ -1,8 +1,12 @@
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
+const fs = require('node:fs/promises');
 const { createServer } = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
 const { test } = require('node:test');
 const { ExternalModels, parseEndpoints } = require('../dist/main/externalModels.js');
+const { desktopArgs, externalTool, externalToolSpecs, workspaceTool } = require('../dist/main/externalTools.js');
 
 test('only accepts configured loopback HTTP or HTTPS endpoints with unique IDs', () => {
   const endpoint = { id: 'example', name: 'Example', baseUrl: 'http://127.0.0.1:8894/v1/' };
@@ -10,6 +14,8 @@ test('only accepts configured loopback HTTP or HTTPS endpoints with unique IDs',
   assert.throws(() => parseEndpoints([endpoint, endpoint]));
   assert.throws(() => parseEndpoints([{ ...endpoint, baseUrl: 'http://example.org/v1' }]));
   assert.throws(() => parseEndpoints([{ ...endpoint, baseUrl: 'https://pass@example.org/v1' }]));
+  assert.throws(() => parseEndpoints([{ ...endpoint, baseUrl: 'https://example.org/v1', tools: true, pc: true }]));
+  assert.throws(() => parseEndpoints([{ ...endpoint, pc: true }]));
 });
 
 test('detects the API model, streams framed events, and never forwards agent instructions as tools', async (t) => {
@@ -73,4 +79,89 @@ test('cancelling emits one terminal event even when the endpoint is still respon
   assert.deepEqual(events.map((event) => event.type), ['gen_start', 'tokens', 'done']);
   assert.deepEqual(events.at(-1), { type: 'done', id: 'stop', cancelled: true });
   assert.equal(external.cancel('stop'), false);
+});
+
+test('streams a split tool call, waits for a decision, then sends its result back to the model', async (t) => {
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    if (req.url === '/v1/models') {
+      res.end(JSON.stringify({ data: [{ id: 'tool-model' }] }));
+      return;
+    }
+    const body = [];
+    for await (const chunk of req) body.push(chunk);
+    requests.push(JSON.parse(Buffer.concat(body)));
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const event = (choice) => res.write(`data: ${JSON.stringify({ choices: [choice] })}\n\n`);
+    if (requests.length % 2 === 1) {
+      event({ delta: { tool_calls: [{ index: 0, id: 'call-1', function: { name: 'read_file', arguments: '{"path":' } }] } });
+      event({ delta: { tool_calls: [{ index: 0, function: { arguments: '"note.txt"}' } }] }, finish_reason: 'tool_calls' });
+    } else {
+      event({ delta: { content: 'Finished' }, finish_reason: 'stop' });
+    }
+    res.end('data: [DONE]\n\n');
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const events = [];
+  const executed = [];
+  let approve = false;
+  const external = new ExternalModels(parseEndpoints([
+    { id: 'test', name: 'Test', baseUrl: `http://127.0.0.1:${server.address().port}/v1`, tools: true, vision: true },
+  ]), (event) => {
+    events.push(event);
+    if (event.type === 'tool_ask') queueMicrotask(() => {
+      assert.equal(external.decide(event.id, 'stale-call', true), false);
+      assert.equal(external.decide(event.id, event.call, approve), true);
+    });
+  }, async (call) => {
+    executed.push(call);
+    return { ok: true, title: 'Read note.txt', text: 'Approved result' };
+  });
+  const messages = [{ role: 'user', content: 'Read note.txt', images: ['data:image/png;base64,QQ=='] }];
+  const run = (id) => external.generate({ id, model: 'external:test', agent: { workspace: 'test-workspace' }, messages });
+  await run('deny');
+  assert.equal(executed.length, 0);
+  assert.equal(events.find((event) => event.type === 'tool_result').denied, true);
+  assert.match(requests[1].messages.at(-1).content, /denied/i);
+  approve = true;
+  await run('allow');
+  assert.equal(executed.length, 1);
+  assert.equal(executed[0].args.path, 'note.txt');
+  assert.ok(requests[2].tools.some((tool) => tool.function.name === 'read_file'));
+  assert.equal(requests[2].messages.at(-1).content[1].type, 'image_url');
+  assert.deepEqual(requests[3].messages.at(-1), { role: 'tool', tool_call_id: 'call-1', content: 'Approved result' });
+  assert.equal(events.at(-1).type, 'done');
+});
+
+test('workspace tools cannot escape the workspace or replace an existing file', async (t) => {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'lmx-tools-'));
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }));
+  const signal = new AbortController().signal;
+  const write = (target, content) => workspaceTool({ name: 'write_file', args: { path: target, content }, workspace }, signal);
+  assert.equal((await write('../outside.txt', 'outside')).ok, false);
+  assert.equal((await write('C:/outside.txt', 'outside')).ok, false);
+  assert.equal((await write('note.txt', 'first')).ok, true);
+  await assert.rejects(() => write('note.txt', 'second'), { code: 'EEXIST' });
+  const read = await workspaceTool({ name: 'read_file', args: { path: 'note.txt' }, workspace }, signal);
+  assert.equal(read.text, 'first');
+});
+
+test('PC mode exposes only bounded desktop actions and never passes through confirmation flags', () => {
+  assert.equal(externalTool('pc_look', '{}', undefined), null);
+  assert.equal(externalTool('web_search', '{"query":"test"}', undefined, true), null);
+  assert.equal(externalTool('pc_click', '{"id":"1","window":"Notepad","confirmed":"true"}', undefined, true), null);
+  assert.equal(desktopArgs({ name: 'pc_open', args: { app: 'PowerShell' } }), null);
+  assert.deepEqual(desktopArgs({ name: 'pc_type', args: { id: '1', window: 'Notepad', text: 'one line' } }), [
+    'pc', 'look', 'require=Notepad', 'then', 'type', 'require=Notepad', 'id=1', 'text=one line',
+  ]);
+});
+
+test('scripted video is opt-in and exposes only the renderer in video mode', () => {
+  const endpoint = { id: 'test', name: 'Test', baseUrl: 'http://127.0.0.1:8894/v1' };
+  assert.throws(() => parseEndpoints([{ ...endpoint, video: true }]));
+  assert.equal(parseEndpoints([{ ...endpoint, tools: true, video: true }])[0].video, true);
+  assert.deepEqual(externalToolSpecs('workspace', false, true).map((tool) => tool.function.name), ['render_animation']);
+  assert.equal(externalTool('render_animation', '{"content":"function draw() {}"}', 'workspace'), null);
 });
