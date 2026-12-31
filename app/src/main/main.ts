@@ -20,7 +20,7 @@ import type { Forecast, ModelInfo } from './finder';
 import { mediaList, openMedia } from './media';
 import { GgufProbe, headerFile, hubSearch, probeGguf, quantVariants, repoListing } from './hub';
 import { EngineProcess } from './engine';
-import { ExternalModels, parseEndpoints } from './externalModels';
+import { ExternalModels, parseEndpoints, probeExternalEndpoint, scanLocalEndpoints } from './externalModels';
 import { ENGINE_WORKSPACE_TOOLS, desktopArgs, workspaceTool, type ExternalToolCall } from './externalTools';
 import { PcOverlay } from './pcOverlay';
 import { Skills } from './skills';
@@ -40,16 +40,40 @@ const themeColors = (): { bar: string; symbols: string; back: string } => {
 const ORIGIN = 'lmx://app';
 if (process.env.LMX_PROFILE) app.setPath('userData', path.resolve(process.env.LMX_PROFILE));
 
-function externalEndpoints() {
-  const file = path.join(app.getPath('userData'), 'external-models.json');
+let externalConfigError: string | null = null;
+const externalConfigFile = () => path.join(app.getPath('userData'), 'external-models.json');
+function readExternalConfig() {
+  const file = externalConfigFile();
   try {
-    if (!fsSync.existsSync(file)) return [];
+    if (!fsSync.existsSync(file)) {
+      externalConfigError = null;
+      return { file, error: null, entries: [] as Array<Record<string, unknown>> };
+    }
     if (fsSync.statSync(file).size > 65536) throw new Error('Configuration exceeds 64 KiB.');
-    return parseEndpoints(JSON.parse(fsSync.readFileSync(file, 'utf8')));
-  } catch {
+    const raw = JSON.parse(fsSync.readFileSync(file, 'utf8'));
+    const parsed = parseEndpoints(raw);
+    externalConfigError = null;
+    const entries = parsed.map((e) => ({
+      id: e.id.replace(/^external:/, ''),
+      name: e.name,
+      baseUrl: e.baseUrl,
+      ...(e.model ? { model: e.model } : {}),
+      ...(e.apiKeyEnv ? { apiKeyEnv: e.apiKeyEnv } : {}),
+      context: e.context,
+      tools: e.tools,
+      vision: e.vision,
+      pc: e.pc,
+      video: e.video,
+    }));
+    return { file, error: null, entries, parsed };
+  } catch (err) {
+    externalConfigError = err instanceof Error ? err.message : 'Could not read external-models.json.';
     console.error('Could not read external-models.json. Check the configuration format in the README.');
-    return [];
+    return { file, error: externalConfigError, entries: [] as Array<Record<string, unknown>> };
   }
+}
+function externalEndpoints() {
+  return readExternalConfig().parsed ?? [];
 }
 const externalModels = new ExternalModels(externalEndpoints(), (m) => {
   if (typeof m.id === 'string' && pcOverlay.owns(m.id)) {
@@ -882,6 +906,62 @@ ipcMain.handle('lmx:videoPrefs', (e, p: unknown) => {
 
     ipcMain.handle('lmx:status', (e) => (fromOurUI(e.senderFrame?.url) ? engineStatus : null));
     ipcMain.handle('lmx:externalModels', (e) => (fromOurUI(e.senderFrame?.url) ? externalModels.status() : []));
+    ipcMain.handle('lmx:externalConfig', (e) => {
+      if (!fromOurUI(e.senderFrame?.url)) return null;
+      const cfg = readExternalConfig();
+      return { file: cfg.file, error: cfg.error, entries: cfg.entries };
+    });
+    ipcMain.handle('lmx:externalReload', async (e) => {
+      if (!fromOurUI(e.senderFrame?.url)) return null;
+      const cfg = readExternalConfig();
+      externalModels.reload(cfg.parsed ?? []);
+      return { file: cfg.file, error: cfg.error, entries: cfg.entries, status: await externalModels.status() };
+    });
+    ipcMain.handle('lmx:externalSave', async (e, entries: unknown) => {
+      if (!fromOurUI(e.senderFrame?.url)) return { ok: false, error: 'Unauthorized.' };
+      try {
+        const parsed = parseEndpoints(entries);
+        const clean = parsed.map((item) => ({
+          id: item.id.replace(/^external:/, ''),
+          name: item.name,
+          baseUrl: item.baseUrl,
+          ...(item.model ? { model: item.model } : {}),
+          ...(item.apiKeyEnv ? { apiKeyEnv: item.apiKeyEnv } : {}),
+          context: item.context,
+          tools: item.tools,
+          vision: item.vision,
+          pc: item.pc,
+          video: item.video,
+        }));
+        const file = externalConfigFile();
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, `${JSON.stringify(clean, null, 2)}\n`, 'utf8');
+        externalConfigError = null;
+        externalModels.reload(parsed);
+        return { ok: true, file, entries: clean, status: await externalModels.status() };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Could not save external-models.json.' };
+      }
+    });
+    ipcMain.handle('lmx:externalProbe', async (e, rawUrl: unknown, apiKeyEnv: unknown) => {
+      if (!fromOurUI(e.senderFrame?.url)) return { ok: false, error: 'Unauthorized.' };
+      return probeExternalEndpoint(typeof rawUrl === 'string' ? rawUrl : '', typeof apiKeyEnv === 'string' ? apiKeyEnv : undefined);
+    });
+    ipcMain.handle('lmx:externalScan', async (e) => {
+      if (!fromOurUI(e.senderFrame?.url)) return [];
+      return scanLocalEndpoints();
+    });
+    ipcMain.handle('lmx:externalReveal', async (e) => {
+      if (!fromOurUI(e.senderFrame?.url)) return false;
+      const file = externalConfigFile();
+      if (fsSync.existsSync(file)) {
+        shell.showItemInFolder(file);
+        return true;
+      }
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      const err = await shell.openPath(path.dirname(file));
+      return !err;
+    });
 
     ipcMain.handle('lmx:downloads', async (e) => {
       if (!fromOurUI(e.senderFrame?.url)) return null;

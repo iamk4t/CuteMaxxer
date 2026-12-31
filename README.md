@@ -4,14 +4,14 @@ This community fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)
 
 **Preview:** Bring your own model for streaming chat, MaxxBots with approved workspace tools (read, edit, create, list, search, grep, shell commands, and web search), full PC Maxxer (Text and Voice), image input, and scripted video. AI image and video generation run on LocalMaxxer’s local diffusion engine alongside any chat model. Local servers can stay on your machine; hosted servers receive the inputs you send them.
 
-**[Configure an external model](#external-models-fork-preview)** · **[How detection works](#how-detection-works)** · **[Build this fork](#build-from-source)** · **[Original LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)**
+**[Configure an external model](#external-models-fork-preview)** · **[How detection works](#how-detection-works)** · **[Install with an agent](#install-with-an-agent)** · **[Build this fork](#build-from-source)** · **[Original LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)**
 
 ## External Models (Fork Preview)
 
 ### Add your own models
 
-1. [Build this fork](#build-from-source) and unpack it into its own folder.
-2. Choose a separate profile directory. In Windows PowerShell, for example:
+1. [Build this fork](#build-from-source) (or [install with an agent](#install-with-an-agent)) and unpack it into its own folder.
+2. Optionally choose a separate profile directory so your fork settings stay isolated. In Windows PowerShell, for example:
 
    ```powershell
    $env:LMX_PROFILE = "$PWD\ExternalProfile"
@@ -19,32 +19,36 @@ This community fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer)
    ```
 
    Start the unpacked app from this same terminal so it inherits the setting. On Linux, run `export LMX_PROFILE="$PWD/ExternalProfile"` and `mkdir -p "$LMX_PROFILE"` before launching. Set `LMX_MODELS` as well if you want a separate directory for models downloaded by LocalMaxxer itself.
-3. Before opening the app, save `external-models.json` in that profile directory. Add one entry for each model or server configuration you want in the picker:
+3. Open **Models → Local / API** (or click **Add server** at the bottom of the chat model picker):
+   - Use **Scan local ports** to detect running servers on default ports (Ollama `:11434`, LM Studio `:1234`, llama.cpp `:8080`, vLLM `:8000`), or click **Add server** and pick a preset.
+   - Click **Test** to check `GET /models` (auto-trying `/v1` if omitted) and pick a model ID from the dropdown.
+   - Toggle **Tools**, **Vision**, **PC Maxxer**, or **Scripted Video** as needed, then click **Save server**. Changes apply immediately without restarting.
+4. You can also manage `external-models.json` directly in your profile directory (click **Open config** and **Reload from disk** in the **Local / API** tab):
 
    ```json
    [
      { "id": "local-fast", "name": "Local Fast", "baseUrl": "http://127.0.0.1:8894/v1", "context": 65536, "tools": true, "pc": true, "video": true },
-     { "id": "local-quality", "name": "Local Quality", "baseUrl": "http://127.0.0.1:8893/v1", "model": "my-quality-model" }
+     { "id": "local-quality", "name": "Local Quality", "baseUrl": "http://localhost:11434/v1", "model": "my-quality-model" }
    ]
    ```
 
    Use a unique `id` for each entry, the `name` you want displayed, and your server’s actual `baseUrl`. Leave off `model` to use the first ID returned by the server, or set it to an exact ID from the model list. `context` defaults to 32768. It helps the app manage chat history; the server controls the actual context limit and generation settings.
-4. Start your server the usual way, then open the fork. Click the **model picker** next to the chat box, or choose the entry under **Model** in a MaxxBot’s settings. Restart the app after editing the JSON. You can start or stop a configured server while the app is open.
+5. Start your server the usual way and pick it from the **model picker** next to the chat box or under **Model** in a MaxxBot’s settings. When an external model is selected and reachable, the titlebar status pill shows `<Model> online`.
 
 ### Enable tools, PC Maxxer, vision, or video
 
 | Add to a model entry | How to use it |
 |---|---|
-| `"tools": true` | Pick the model in MaxxBot, or turn on **Tools** in chat. The model can ask to search the web, read a text file, or create a new text file. Select a working folder for file tools. Every action asks for approval. |
-| `"pc": true` and `"tools": true` | For a loopback server, pick the model and turn on **PC Maxxer (Text)**. The preview can ask to inspect accessible controls, open an installed app, click a control, or type into a field. Each action needs approval, and the window must still match for clicking or typing. |
+| `"tools": true` | Pick the model in MaxxBot, or turn on **Tools** in chat. The model can use approved workspace tools (read, edit, create, list, search, grep, shell commands, and web search). Select a working folder for file and shell tools. Actions ask for approval unless Bypass permissions is toggled on. |
+| `"pc": true` and `"tools": true` | For a loopback server, pick the model and use **PC Maxxer (Text)** or **PC Maxxer (Voice)** to inspect controls, open apps, click, and type with approval (or Bypass permissions). |
 | `"vision": true` | Attach an image in a chat with that model. Only enable this if the server accepts OpenAI-style `image_url` inputs. |
-| `"video": true` and `"tools": true` | Pick the model in **Video** to have it write a canvas animation and ask to render a silent MP4 locally. |
+| `"video": true` and `"tools": true` | Pick the model in **Video** to have it write a canvas animation and render a silent MP4 locally. |
 
-Tools, PC Maxxer, and scripted video require the server to support streaming tool calls. The external preview does not include shell commands, unrestricted desktop automation, PC Maxxer (Voice), or remote image and video generation. LocalMaxxer’s native models still have their original feature sets.
+Tools, PC Maxxer, and scripted video require the server to support streaming tool calls. Turning on **PC Maxxer** or **Scripted Video** in the UI automatically enables **Tools**. Remote image and video generation are not routed through external APIs; LocalMaxxer’s local diffusion engine runs alongside any chat model.
 
 ### Connect a hosted server
 
-Use the same file with an HTTPS `baseUrl`. If the service needs an API key, set it in an environment variable before launching the app and put only the **variable name** in `apiKeyEnv`:
+Use the same **Local / API** tab (or JSON file) with an HTTPS `baseUrl`. If the service needs an API key, set it in an environment variable before launching the app and put only the **variable name** in `apiKeyEnv`:
 
 ```json
 [
@@ -52,12 +56,12 @@ Use the same file with an HTTPS `baseUrl`. If the service needs an API key, set 
 ]
 ```
 
-Plain HTTP is allowed for `127.0.0.1` and `[::1]`. Other hosts, including servers on another machine, require HTTPS. Hosted models must be selected manually. They receive the messages, relevant history, bot instructions, attached images when vision is enabled, and results of approved tools sent to them.
+Plain HTTP is allowed for `localhost`, `127.0.0.1`, and `[::1]`. Other hosts, including servers on another machine, require HTTPS. Hosted models must be selected manually. They receive the messages, relevant history, bot instructions, attached images when vision is enabled, and results of approved tools sent to them.
 
 ### How detection works
 
 - The app checks each **configured** base URL with `GET /models` (for example, `GET http://127.0.0.1:8894/v1/models`). An entry shows **Online** when the endpoint lists its model. It shows **Offline** when the server is unreachable, rejects the request, or doesn’t list the configured ID.
-- The app checks periodically and when you open the chat picker. If exactly one loopback model is online and no native model is ready, it can become the default. LocalMaxxer does not scan for servers or start them for you.
+- The app checks periodically and when you open the chat picker or titlebar model menu. If exactly one loopback model is online and no native model is ready, it can become the default. LocalMaxxer only scans default local ports when you click **Scan local ports** and does not start servers for you.
 - Sending a message calls `POST /chat/completions` on the selected server. The server must support OpenAI-compatible streaming (SSE). You can use different ports for different launch configurations, or multiple entries pointing at different model IDs on the same server.
 
 **If an entry stays offline:** Open its `/models` URL or run `curl.exe http://127.0.0.1:8894/v1/models` in PowerShell, substituting your own port and base path. A working endpoint returns `data` with one or more model IDs. If the ID is listed but chat fails, confirm that the same server supports streaming chat completions. The fork’s built-in updater is disabled.
@@ -78,6 +82,23 @@ cd LocalMaxxer
 </table>
 
 The preview was tested on Windows. The Linux build path uses the upstream packaging script and hasn’t been tested for this preview.
+
+### Install With An Agent
+
+Using a coding agent (such as OpenCode, Claude Code, Codex, or Cursor)? Paste this prompt to have it build the fork, set up your profile, and configure your local model server for you:
+
+```text
+Clone and build the LocalMaxxer external-models fork:
+1. Check prerequisites for my OS (Rust, Node.js, and Vulkan SDK on Windows or glslangValidator/glslang on Linux). Report anything missing before proceeding.
+2. Run: git clone --branch external-models https://github.com/iamk4t/LocalMaxxer.git and cd into it.
+3. Build the app:
+   - Windows: powershell -ep bypass -file scripts\package-windows.ps1 -NoInstaller
+   - Linux: bash scripts/package-linux.sh
+4. Unpack the build from release/ into its own folder.
+5. Create a separate profile directory and set LMX_PROFILE to it.
+6. Ask me for my OpenAI-compatible model server URL(s) (or let me configure them in Models → Local / API after launch), then optionally write external-models.json inside the profile directory. Do not overwrite an existing external-models.json without asking.
+7. Launch LocalMaxxer with LMX_PROFILE set and verify that my configured endpoint shows as Online in the model picker (or check its /models URL if it stays offline).
+```
 
 ---
 

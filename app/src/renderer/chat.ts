@@ -29,6 +29,7 @@ import { createCrew } from './crew.js';
 import { BrowserInfo, MediaItem, PanelTask, TaskStep, TermEntry, createPanel } from './panel.js';
 import { ImageItem, ImageMode, ImageRun, SIZES, chosenImage, createImageView, IMAGE_HOMES, imageDone, imageHome, imageKind, imageName, imageParts, imageVariants, imageReady, imageSize, mergePrompt, setImageVariant, startImageDownload, threadOf } from './images.js';
 import { createImport, pickModel } from './importer.js';
+import { createServers } from './servers.js';
 import { iconPop } from './popover.js';
 import { Recorder, microphones, transcribe } from './voice.js';
 import { openVersions } from './versions.js';
@@ -383,14 +384,15 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     return true;
   };
   syncOwn();
-  const externalModels: ModelRec[] = (ctx.external ?? []).map(({ id, name, context, tools, vision, pc, video }) => ({
+  const mapExternal = (list: ExternalModelStatus[]): ModelRec[] => list.map(({ id, name, context, tools, vision, pc, video }) => ({
     id, name, tools, vision, external: true, externalPc: pc, externalVideo: video, maker: 'External API', released: '', context: `${Math.round(context / 1024)}K`,
     blurb: 'Runs on an external API server.', aa_index: null, available_in: '', fits: true, best: false, fastest: false,
     context_max: context, context_max_model: context,
   }));
+  let externalModels: ModelRec[] = mapExternal(ctx.external ?? []);
   const allModels = () => [...ctx.plan.models, ...externalModels];
   const findModel = (id: string | null | undefined) => ctx.plan.models.find((m) => m.id === id) ?? externalModels.find((m) => m.id === id);
-  const localExternal = new Set((ctx.external ?? []).filter((m) => m.local).map((m) => m.id));
+  let localExternal = new Set((ctx.external ?? []).filter((m) => m.local).map((m) => m.id));
   let externalOnline = new Set((ctx.external ?? []).filter((m) => m.online).map((m) => m.id));
   const externalStatus = (id: string) => {
     if (!externalOnline.has(id)) return 'Offline · start its server';
@@ -398,19 +400,26 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     return ['Online', 'Text', ...(m?.tools ? ['Tools'] : []), ...(m?.vision ? ['Vision'] : [])].join(' · ');
   };
   const isHere = (id: string): boolean => id.startsWith('external:') ? externalOnline.has(id) : downloaded.has(id) || variantsOf(id).some((v) => v.status === 'done');
+  function applyExternal(models: ExternalModelStatus[]): void {
+    ctx.external = models;
+    externalModels = mapExternal(models);
+    localExternal = new Set(models.filter((m) => m.local).map((m) => m.id));
+    externalOnline = new Set(models.filter((m) => m.online).map((m) => m.id));
+    for (const label of document.querySelectorAll<HTMLElement>('[data-external-model]')) {
+      label.textContent = externalStatus(label.dataset.externalModel!);
+    }
+    if (!tbMenu.classList.contains('hidden')) renderTbMenu();
+    renderControls();
+    if (view === 'job') renderJobView();
+  }
 
   async function refreshExternal(): Promise<void> {
     if (!externalModels.length) return;
     const models = await window.lmx.externalModels?.().catch(() => null);
     if (!models) return;
     const online = new Set(models.filter((m) => m.online).map((m) => m.id));
-    if (online.size === externalOnline.size && [...online].every((id) => externalOnline.has(id))) return;
-    externalOnline = online;
-    for (const label of document.querySelectorAll<HTMLElement>('[data-external-model]')) {
-      label.textContent = externalStatus(label.dataset.externalModel!);
-    }
-    renderControls();
-    if (view === 'job') renderJobView();
+    if (models.length === externalModels.length && online.size === externalOnline.size && [...online].every((id) => externalOnline.has(id))) return;
+    applyExternal(models);
   }
 
   const pickedModel = () => {
@@ -649,13 +658,18 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
   };
   function renderTbMenu() {
     const lm = loadedId ? ctx.plan.models.find((x) => x.id === loadedId) ?? null : null;
+    const ext = model();
     const head = imageRun
       ? h('div', { class: 'ctl-empty' }, 'Making an image · stop it in the Image tab to switch models')
       : lm
         ? h('button', { class: 'ctl-item power', type: 'button', disabled: loading || answering(), title: answering() ? 'Stop the reply first' : 'Unload and free the memory', onclick: () => { closeTbMenu(); unloadModel(); } }, icon('power', 14), loadedAll.length > 1 ? `Offload all ${loadedAll.length} models` : `Offload ${withBits(short(lm), loadedVariant)}`)
         : imageMode
           ? h('button', { class: 'ctl-item power', type: 'button', onclick: () => { closeTbMenu(); send({ type: 'unload' }); } }, icon('power', 14), `Offload ${imageName()}`)
-          : h('div', { class: 'ctl-empty' }, loading ? 'Loading…' : 'Pick a model to load it now');
+          : loading
+            ? h('div', { class: 'ctl-empty' }, 'Loading…')
+            : ext?.external && isHere(ext.id)
+              ? h('div', { class: 'ctl-empty' }, `${short(ext)} is online`)
+              : h('div', { class: 'ctl-empty' }, 'Pick a model to load it now');
     tbMenu.replaceChildren(
       head,
       ...(imageRun ? [] : modelPicks(closeTbMenu, true)),
@@ -663,6 +677,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     );
   }
   function openTbMenu(anchor: HTMLElement) {
+    void refreshExternal();
     renderTbMenu();
     const r = anchor.getBoundingClientRect();
     tbMenu.style.top = `${Math.round(r.bottom + 6)}px`;
@@ -696,6 +711,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
         ? h('button', { class: 'ctl-item power', type: 'button', disabled: loading || answering(), onclick: () => { closePicker(); if (curOn) unloadModel(cur.id); else loadModel(cur.id); } }, icon('power', 14), curOn ? `Unload ${short(cur)}` : `Load ${short(cur)} now`)
         : h('span', null),
       ...modelPicks(closePicker, false),
+      h('button', { class: 'ctl-item manage', type: 'button', onclick: () => { closePicker(); openPage('models', 'servers'); } }, icon('globe', 14), 'Add server'),
       h('button', { class: 'ctl-item manage', type: 'button', onclick: () => { closePicker(); openPage('models'); } }, icon('brain', 14), 'Models'),
     );
     pickerMenu.classList.add('up');
@@ -730,6 +746,9 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     if (crew.later(renderControls)) return;
     const m = model();
     window.dispatchEvent(new CustomEvent('lmx:picked', { detail: pcCapable(m) }));
+    window.dispatchEvent(new CustomEvent('lmx:external', {
+      detail: m?.external ? { name: short(m), online: isHere(m.id) } : null,
+    }));
     const have = haveModel();
     const on = !!m && (m.external ? isHere(m.id) : isOn(m.id));
     const state = loading ? 'loading' : on ? 'on' : 'off';
@@ -2198,7 +2217,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
 
   const openTiers = new Set<number>();
   const variantsAll = (): DlState[] => items().filter((x) => !x.drafter);
-  type ModelTab = 'turbo' | 'all' | 'search' | 'installed' | 'import';
+  type ModelTab = 'turbo' | 'all' | 'search' | 'installed' | 'import' | 'servers';
   let page: 'app' | 'models' = 'app';
   let modelTab: ModelTab = 'turbo';
   const explore = createExplore({
@@ -2231,6 +2250,10 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     row: ownRow,
     done: (_, name) => toast(`${name} is ready.`),
   });
+  const servers = createServers({
+    onChange: (list) => applyExternal(list),
+    toast: (msg) => toast(msg),
+  });
   const KIND_WORDS: Record<Kind, string> = { '': 'Popular', free: 'Uncensored', image: 'Image', video: 'Video' };
   const allTitle = (): string => `All Models (${KIND_WORDS[explore.kind]})`;
   function markTab() {
@@ -2242,12 +2265,14 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     if (held(() => openPage(p, tab))) return;
     page = p;
     if (tab) modelTab = tab;
+    if (p === 'models' && modelTab === 'servers') void servers.load();
     showView('models');
     modelsView.querySelector('.set-scroll')?.scrollTo({ top: 0, behavior: 'instant' });
   }
   function toTab(t: ModelTab, kind?: Kind) {
     modelTab = t;
     if (kind !== undefined) explore.setKind(kind);
+    if (t === 'servers') void servers.load();
     renderModels();
     modelsView.querySelector('.set-scroll')?.scrollTo({ top: 0, behavior: 'instant' });
     if (t === 'search') explore.focus();
@@ -2406,6 +2431,7 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
             tabLink('allimage', null, 'Image', () => toTab('all', 'image')),
             tabLink('allvideo', null, 'Video', () => toTab('all', 'video')),
             tabLink('import', 'folder', 'Import', () => toTab('import')),
+            tabLink('servers', 'globe', 'Local / API', () => toTab('servers')),
             tabLink('search', 'search', 'Search Models', () => toTab('search')),
             tabLink('installed', 'download', 'Installed', () => toTab('installed')),
           ]
@@ -2450,11 +2476,11 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
       ];
     };
     const models = (): HTMLElement => {
-      const title = modelTab === 'turbo' ? 'Turbo Models' : modelTab === 'installed' ? 'Installed' : modelTab === 'search' ? 'Search Models' : modelTab === 'import' ? 'Import' : allTitle();
+      const title = modelTab === 'turbo' ? 'Turbo Models' : modelTab === 'installed' ? 'Installed' : modelTab === 'search' ? 'Search Models' : modelTab === 'import' ? 'Import' : modelTab === 'servers' ? 'Local / API Servers' : allTitle();
       return h('div', { class: 'set-content wide' },
         h('h2', { class: 'set-page-title' }, modelTab === 'turbo' ? turboMark(38) : null, title),
         modelTab === 'turbo' ? h('p', { class: 'set-lead' }, 'We tested these models and made our engine extra fast for them. All other models run on our general engine.') : null,
-        ...(modelTab === 'turbo' ? [kinds(), ...tiers()] : modelTab === 'installed' ? installed() : modelTab === 'import' ? [importer] : [explore.el]),
+        ...(modelTab === 'turbo' ? [kinds(), ...tiers()] : modelTab === 'installed' ? installed() : modelTab === 'import' ? [importer] : modelTab === 'servers' ? [servers.el] : [explore.el]),
       );
     };
     const content = page === 'models' ? models() : h('div', { class: 'set-content' },

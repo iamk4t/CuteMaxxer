@@ -21,6 +21,7 @@ function titlebar(): HTMLElement {
   let image = false;
   let more = 0;
   let imaging = false;
+  let external: { name: string; online: boolean } | null = null;
   const pcIc = pcMark(18);
   pcIc.classList.add('dim');
   const pcBtn = h('button', { class: 'tb-btn tb-pc', type: 'button', 'data-tip': 'PC Maxxer (Voice): talk, and your model uses your computer', 'aria-label': 'PC Maxxer (Voice)', onclick: () => window.dispatchEvent(new CustomEvent('lmx:pcvoice')) }) as HTMLButtonElement;
@@ -45,12 +46,17 @@ function titlebar(): HTMLElement {
     return m?.short ?? m?.name ?? nameFor(id ?? '') ?? id ?? '';
   };
   const render = () => {
-    const on = !!loaded || image;
+    const extOn = !loaded && !image && !!external?.online;
+    const on = !!loaded || image || extOn;
     pill.classList.toggle('ok', on && !offline);
     pill.classList.toggle('bad', offline);
     pill.classList.toggle('busy', busy || imaging);
-    label.textContent = offline ? 'Engine offline' : imaging ? 'Making an image…' : busy ? 'Loading…' : loaded ? `${withBits(nameOf(loaded), variant)}${more ? ` + ${more} more` : ''} loaded` : image ? `${imageName()} loaded` : 'No model loaded';
+    label.textContent = offline ? 'Engine offline' : imaging ? 'Making an image…' : busy ? 'Loading…' : loaded ? `${withBits(nameOf(loaded), variant)}${more ? ` + ${more} more` : ''} loaded` : image ? `${imageName()} loaded` : extOn ? `${external!.name} online` : 'No model loaded';
   };
+  window.addEventListener('lmx:external', (e) => {
+    external = (e as CustomEvent<{ name: string; online: boolean } | null>).detail;
+    render();
+  });
   on((m) => {
     if (m.type === 'hello') offline = false;
     if (m.type === 'engine_status') offline = !m.running;

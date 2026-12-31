@@ -5,7 +5,7 @@ const { createServer } = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const { ExternalModels, parseEndpoints } = require('../dist/main/externalModels.js');
+const { ExternalModels, parseEndpoints, probeExternalEndpoint } = require('../dist/main/externalModels.js');
 const { desktopArgs, externalTool, externalToolSpecs, workspaceTool } = require('../dist/main/externalTools.js');
 
 test('only accepts configured loopback HTTP or HTTPS endpoints with unique IDs', () => {
@@ -223,4 +223,35 @@ test('Bypass permissions runs workspace and PC actions without waiting for tool_
   assert.ok(events.some((event) => event.id === 'voice-1' && event.type === 'tool_call' && event.name === 'pc_look'));
   assert.ok(events.some((event) => event.id === 'yolo-1' && event.type === 'tool_call' && event.name === 'run_shell_command'));
   assert.equal(events.filter((event) => event.type === 'done').length, 2);
+});
+
+test('accepts localhost as loopback, reloads endpoints live, and probes with /v1 fallback', async (t) => {
+  const local = parseEndpoints([{ id: 'lh', name: 'Localhost', baseUrl: 'http://localhost:11434/v1/', tools: true, pc: true }]);
+  assert.equal(local[0].baseUrl, 'http://localhost:11434/v1');
+
+  const server = createServer((req, res) => {
+    if (req.url === '/v1/models') {
+      res.end(JSON.stringify({ data: [{ id: 'alpha' }, { id: 'beta' }] }));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const port = server.address().port;
+
+  const probe = await probeExternalEndpoint(`http://127.0.0.1:${port}`);
+  assert.deepEqual(probe, { ok: true, baseUrl: `http://127.0.0.1:${port}/v1`, models: ['alpha', 'beta'], local: true });
+
+  const badRemote = await probeExternalEndpoint('http://example.org/v1');
+  assert.equal(badRemote.ok, false);
+
+  const external = new ExternalModels([], () => {});
+  assert.deepEqual(await external.status(), []);
+  external.reload(parseEndpoints([{ id: 'live', name: 'Live', baseUrl: `http://127.0.0.1:${port}/v1` }]));
+  const status = await external.status();
+  assert.equal(status.length, 1);
+  assert.equal(status[0].id, 'external:live');
+  assert.equal(status[0].online, true);
 });

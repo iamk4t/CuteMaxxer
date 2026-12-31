@@ -1,6 +1,6 @@
 import { externalTool, externalToolSpecs, type ExternalToolCall, type ExternalToolResult } from './externalTools';
 
-interface Endpoint {
+export interface Endpoint {
   id: string;
   name: string;
   baseUrl: string;
@@ -13,7 +13,7 @@ interface Endpoint {
   video: boolean;
 }
 
-interface ModelStatus {
+export interface ModelStatus {
   id: string;
   name: string;
   context: number;
@@ -25,10 +25,27 @@ interface ModelStatus {
   video: boolean;
 }
 
+export type ExternalProbeResult =
+  | { ok: true; baseUrl: string; models: string[]; local: boolean }
+  | { ok: false; error: string };
+
+export interface LocalScanHit {
+  label: string;
+  baseUrl: string;
+  models: string[];
+}
+
+const LOCAL_SCAN_TARGETS: Array<{ label: string; baseUrl: string }> = [
+  { label: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1' },
+  { label: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1' },
+  { label: 'llama.cpp', baseUrl: 'http://127.0.0.1:8080/v1' },
+  { label: 'vLLM', baseUrl: 'http://127.0.0.1:8000/v1' },
+];
+
 type Event = { type: string; id: string; [key: string]: unknown };
 const MAX_BODY = 2_000_000;
 const MAX_TOOL_ROUNDS = 12;
-const loopback = (hostname: string) => hostname === '127.0.0.1' || hostname === '[::1]';
+const loopback = (hostname: string) => hostname === '127.0.0.1' || hostname === '[::1]' || hostname === 'localhost';
 type Fields = Record<string, unknown>;
 type ExecuteTool = (call: ExternalToolCall, signal: AbortSignal) => Promise<ExternalToolResult>;
 type EmitTurn = (type: string, fields?: Fields) => void;
@@ -84,11 +101,13 @@ async function* chunks(body: ReadableStream<Uint8Array>): AsyncGenerator<string>
   }
 }
 
-async function modelId(endpoint: Endpoint, signal: AbortSignal): Promise<string> {
-  const response = await fetch(`${endpoint.baseUrl}/models`, { headers: headers(endpoint), redirect: 'error', signal });
+async function fetchModelIds(baseUrl: string, hdrs: Record<string, string>, signal: AbortSignal): Promise<string[]> {
+  const response = await fetch(`${baseUrl}/models`, { headers: hdrs, redirect: 'error', signal });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
-    throw new Error(`Model listing failed (HTTP ${response.status}).`);
+    const err = new Error(`Model listing failed (HTTP ${response.status}).`) as Error & { status?: number };
+    err.status = response.status;
+    throw err;
   }
   let text = '';
   for await (const chunk of chunks(response.body)) {
@@ -97,10 +116,68 @@ async function modelId(endpoint: Endpoint, signal: AbortSignal): Promise<string>
   }
   const data = (JSON.parse(text) as { data?: { id?: unknown }[] }).data;
   if (!Array.isArray(data)) throw new Error('Invalid external model listing.');
-  const ids = data.map((item) => item?.id).filter((id): id is string => typeof id === 'string' && id.length > 0);
-  const id = endpoint.model ? ids.find((id) => id === endpoint.model) : ids[0];
+  return data.map((item) => item?.id).filter((id): id is string => typeof id === 'string' && id.length > 0);
+}
+
+async function modelId(endpoint: Endpoint, signal: AbortSignal): Promise<string> {
+  const ids = await fetchModelIds(endpoint.baseUrl, headers(endpoint), signal);
+  const id = endpoint.model ? ids.find((item) => item === endpoint.model) : ids[0];
   if (!id) throw new Error('The configured model was not found on the server.');
   return id;
+}
+
+export async function probeExternalEndpoint(rawUrl: string, apiKeyEnv?: string, timeoutMs = 3000): Promise<ExternalProbeResult> {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim() || rawUrl.length > 512) {
+    return { ok: false, error: 'Enter a valid server URL.' };
+  }
+  const envName = typeof apiKeyEnv === 'string' && apiKeyEnv.trim() ? apiKeyEnv.trim() : undefined;
+  if (envName && !/^[A-Z_][A-Z0-9_]{0,63}$/.test(envName)) {
+    return { ok: false, error: 'API key env var must use uppercase letters, numbers, and underscores.' };
+  }
+  let url: URL;
+  try {
+    url = new URL(rawUrl.trim());
+  } catch {
+    return { ok: false, error: 'Enter a full URL such as http://127.0.0.1:11434/v1.' };
+  }
+  const local = loopback(url.hostname);
+  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) {
+    return { ok: false, error: 'Use http:// for localhost/127.0.0.1/[::1] or https:// for remote servers.' };
+  }
+  if (url.username || url.password || url.search || url.hash) {
+    return { ok: false, error: 'URL must not include credentials, query strings, or fragments.' };
+  }
+  const base = url.href.replace(/\/+$/, '');
+  const key = envName ? process.env[envName] : undefined;
+  if (envName && !key) {
+    return { ok: false, error: `Environment variable ${envName} is not set.` };
+  }
+  const hdrs: Record<string, string> = key ? { Authorization: `Bearer ${key}` } : {};
+  try {
+    const models = await fetchModelIds(base, hdrs, AbortSignal.timeout(timeoutMs));
+    return { ok: true, baseUrl: base, models, local };
+  } catch (err) {
+    const status = (err as { status?: number } | null)?.status;
+    if (status === 404 && !/\/v1$/i.test(base)) {
+      const withV1 = `${base}/v1`;
+      try {
+        const models = await fetchModelIds(withV1, hdrs, AbortSignal.timeout(timeoutMs));
+        return { ok: true, baseUrl: withV1, models, local };
+      } catch {
+        // Fall through to report original error.
+      }
+    }
+    const msg = err instanceof Error ? err.message : 'Could not reach the server.';
+    return { ok: false, error: /fetch failed|ECONNREFUSED|ENOTFOUND/i.test(msg) ? 'Could not reach the server. Make sure it is running.' : msg };
+  }
+}
+
+export async function scanLocalEndpoints(timeoutMs = 900): Promise<LocalScanHit[]> {
+  const results = await Promise.all(LOCAL_SCAN_TARGETS.map(async (target) => {
+    const res = await probeExternalEndpoint(target.baseUrl, undefined, timeoutMs);
+    return res.ok ? { label: target.label, baseUrl: res.baseUrl, models: res.models } : null;
+  }));
+  return results.filter((hit): hit is LocalScanHit => hit !== null);
 }
 
 async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
@@ -193,10 +270,16 @@ export class ExternalModels {
   private readonly pending = new Map<string, { call: string; finish: (allow: boolean) => void }>();
   private checking?: Promise<ModelStatus[]>;
 
-  constructor(private readonly endpoints: Endpoint[], private readonly emit: (event: Event) => void, private readonly executeTool?: ExecuteTool) {}
+  constructor(private endpoints: Endpoint[], private readonly emit: (event: Event) => void, private readonly executeTool?: ExecuteTool) {}
+
+  reload(endpoints: Endpoint[]): void {
+    this.endpoints = endpoints;
+    this.checking = undefined;
+  }
 
   status(): Promise<ModelStatus[]> {
-    this.checking ??= Promise.all(this.endpoints.map(async (endpoint) => ({
+    const snapshot = this.endpoints;
+    this.checking ??= Promise.all(snapshot.map(async (endpoint) => ({
       id: endpoint.id, name: endpoint.name, context: endpoint.context, local: loopback(new URL(endpoint.baseUrl).hostname),
       tools: endpoint.tools, vision: endpoint.vision, pc: endpoint.pc, video: endpoint.video,
       online: await modelId(endpoint, AbortSignal.timeout(2500)).then(() => true, () => false),

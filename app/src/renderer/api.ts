@@ -91,6 +91,36 @@ export interface Skill {
   added: number;
 }
 
+export interface ExternalEntry {
+  id: string;
+  name: string;
+  baseUrl: string;
+  model?: string;
+  apiKeyEnv?: string;
+  context: number;
+  tools: boolean;
+  vision: boolean;
+  pc: boolean;
+  video: boolean;
+}
+
+export interface ExternalConfig {
+  file: string;
+  error: string | null;
+  entries: ExternalEntry[];
+  status?: ExternalModelStatus[];
+}
+
+export type ExternalProbeResult =
+  | { ok: true; baseUrl: string; models: string[]; local: boolean }
+  | { ok: false; error: string };
+
+export interface ExternalScanHit {
+  label: string;
+  baseUrl: string;
+  models: string[];
+}
+
 export interface ExternalModelStatus {
   id: string;
   name: string;
@@ -117,6 +147,12 @@ export interface LmxBridge {
   setIcon(dataUrl: string): Promise<boolean>;
   status(): Promise<{ running: boolean; error: string | null } | null>;
   externalModels?(): Promise<ExternalModelStatus[]>;
+  externalConfig?(): Promise<ExternalConfig | null>;
+  externalReload?(): Promise<ExternalConfig | null>;
+  externalSave?(entries: ExternalEntry[]): Promise<{ ok: true; file: string; entries: ExternalEntry[]; status: ExternalModelStatus[] } | { ok: false; error: string }>;
+  externalProbe?(baseUrl: string, apiKeyEnv?: string): Promise<ExternalProbeResult>;
+  externalScan?(): Promise<ExternalScanHit[]>;
+  externalReveal?(): Promise<boolean>;
   downloads(): Promise<{ dir: string; items: DlState[] } | null>;
   download(action: 'start' | 'pause' | 'remove', model: string, variant: string): Promise<boolean>;
   chooseModelsDir(): Promise<{ dir: string; error: string | null } | null>;
