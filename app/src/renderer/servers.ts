@@ -1,4 +1,4 @@
-import { ExternalEntry, ExternalModelStatus, ExternalScanHit } from './api.js';
+import { ExternalEntry, ExternalModelStatus, ExternalScanHit, OpenCodeState } from './api.js';
 import { h, icon } from './dom.js';
 
 export interface ServersDeps {
@@ -51,6 +51,9 @@ export function createServers(deps: ServersDeps): { el: HTMLElement; load(): Pro
   let saving = false;
   let scanning = false;
   let scanHits: ExternalScanHit[] | null = null;
+  let openCode: OpenCodeState = { enabled: false, online: false, error: null };
+  let openCodeBusy = false;
+  let openCodeExpanded = false;
 
   let draft: {
     id: string;
@@ -133,6 +136,7 @@ export function createServers(deps: ServersDeps): { el: HTMLElement; load(): Pro
     file = cfg.file;
     configError = cfg.error;
     entries = cfg.entries;
+    openCode = cfg.openCode ?? openCode;
     statuses = cfg.status ?? (await window.lmx.externalModels?.().catch(() => []) ?? []);
     deps.onChange(statuses);
     render();
@@ -142,6 +146,59 @@ export function createServers(deps: ServersDeps): { el: HTMLElement; load(): Pro
     statuses = await window.lmx.externalModels?.().catch(() => []) ?? [];
     deps.onChange(statuses);
     render();
+  }
+
+  async function changeOpenCode(action: 'connect' | 'refresh' | 'disconnect') {
+    if (openCodeBusy) return;
+    openCodeBusy = true;
+    render();
+    try {
+      const result = await window.lmx.openCodeModels?.(action);
+      if (!result) throw new Error();
+      openCode = result.openCode;
+      statuses = result.status;
+      deps.onChange(statuses);
+    } catch {
+      openCode = { ...openCode, error: 'Could not update the OpenCode connection.' };
+    } finally {
+      openCodeBusy = false;
+      render();
+    }
+  }
+
+  function renderOpenCode() {
+    const models = statuses.filter((m) => m.source === 'opencode');
+    const groups = new Map<string, ExternalModelStatus[]>();
+    for (const model of models) {
+      const provider = model.provider ?? 'OpenCode';
+      const list = groups.get(provider) ?? [];
+      list.push(model);
+      groups.set(provider, list);
+    }
+    return h('section', { class: 'card srv-form srv-opencode', 'aria-label': 'OpenCode model source' },
+      h('div', { class: 'srv-form-head' },
+        h('div', { class: 'srv-oc-title' }, icon('bolt', 20), h('h3', null, 'OpenCode'),
+          h('span', { class: `srv-badge ${openCode.online ? 'on' : ''}` },
+            openCode.enabled ? openCode.online ? 'Connected' : 'Offline' : 'Not connected')),
+        h('span', { class: 'srv-badge' }, 'Text chat'),
+      ),
+      h('p', { class: 'srv-oc-copy' }, 'Use models from the providers you’ve already connected in OpenCode. Pick a model explicitly in chat; OpenCode sends the conversation to that provider.'),
+      h('div', { class: 'srv-bar' },
+        h('button', { class: 'btn btn-primary btn-sm', type: 'button', disabled: openCodeBusy,
+          onclick: () => void changeOpenCode(openCode.enabled ? 'refresh' : 'connect') },
+        icon(openCode.enabled ? 'refresh' : 'plus', 14), openCode.enabled ? 'Refresh models' : 'Connect OpenCode'),
+        openCode.enabled ? h('button', { class: 'btn btn-sm', type: 'button', disabled: openCodeBusy, onclick: () => void changeOpenCode('disconnect') }, 'Disconnect') : null,
+        openCodeBusy ? h('span', { class: 'set-muted', role: 'status' }, 'Checking OpenCode…') : null,
+      ),
+      openCode.error ? h('div', { class: 'srv-msg err', role: 'status' }, openCode.error) : null,
+      openCode.enabled && openCode.online && !models.length
+        ? h('div', { class: 'srv-msg', role: 'status' }, 'No chat models found. Connect a provider in OpenCode, then refresh models.') : null,
+      models.length ? h('details', { class: 'srv-oc-models', open: openCodeExpanded,
+        ontoggle: (event: Event) => { openCodeExpanded = (event.currentTarget as HTMLDetailsElement).open; } },
+      h('summary', null, `${models.length} chat ${models.length === 1 ? 'model' : 'models'} · ${groups.size} ${groups.size === 1 ? 'provider' : 'providers'}`),
+      h('div', { class: 'srv-oc-groups' }, ...Array.from(groups, ([provider, list]) =>
+        h('div', null, h('b', null, provider), h('ul', null, ...list.map((m) => h('li', null, m.name))))))) : null,
+    );
   }
 
   async function runProbe() {
@@ -391,7 +448,8 @@ export function createServers(deps: ServersDeps): { el: HTMLElement; load(): Pro
         );
 
     el.replaceChildren(...[
-      h('p', { class: 'set-lead' }, 'Connect Ollama, LM Studio, llama.cpp, vLLM, or any OpenAI-compatible server. Changes apply right away without restarting.'),
+      h('p', { class: 'set-lead' }, 'Connect OpenCode or add Ollama, LM Studio, llama.cpp, vLLM, or another OpenAI-compatible server.'),
+      renderOpenCode(),
       configError ? h('div', { class: 'srv-msg err' }, `Config error in external-models.json: ${configError}`) : null,
       h('div', { class: 'srv-bar' },
         h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => openNew() }, icon('plus', 14), 'Add server'),

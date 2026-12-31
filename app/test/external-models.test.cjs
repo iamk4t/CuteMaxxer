@@ -6,7 +6,105 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { ExternalModels, parseEndpoints, probeExternalEndpoint } = require('../dist/main/externalModels.js');
+const { OpenCodeModels } = require('../dist/main/openCodeModels.js');
 const { desktopArgs, externalTool, externalToolSpecs, workspaceTool } = require('../dist/main/externalTools.js');
+
+test('discovers and reuses an authenticated OpenCode service for explicit text chat', { timeout: 5000 }, async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cutemaxxer-opencode-'));
+  const state = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = dir;
+  t.after(async () => {
+    if (state === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = state;
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  const connected = path.join(dir, 'profile', 'opencode-models.enabled');
+  const source = new OpenCodeModels(connected);
+  assert.deepEqual(await source.status(), []);
+  await source.change('connect');
+  assert.equal(source.state().enabled, false);
+  assert.match(source.state().error, /Start or update OpenCode/);
+
+  const requests = [];
+  let listAvailable = true;
+  let markWaiting;
+  const waiting = new Promise((resolve) => { markWaiting = resolve; });
+  const server = createServer(async (req, res) => {
+    if (req.headers.authorization !== `Basic ${Buffer.from('opencode:test-service-password').toString('base64')}`) {
+      res.writeHead(401).end();
+      return;
+    }
+    if (req.url === '/api/info') return res.end(JSON.stringify({ version: '2.7.0', pid: process.pid }));
+    if (req.url === '/api/provider') return res.end(JSON.stringify({ data: [{ id: 'test', name: 'Test Provider' }] }));
+    if (req.url === '/api/model') {
+      if (!listAvailable) return res.writeHead(404).end();
+      return res.end(JSON.stringify({ data: [
+        { id: 'chat', modelID: 'upstream-model-name', type: 'chat', providerID: 'test', name: 'Test Chat', limit: { context: 16384 } },
+        { id: 'image', type: 'image', providerID: 'test', name: 'Test Image' },
+      ] }));
+    }
+    if (req.method !== 'POST' || req.url !== '/api/experimental/generate/text') return res.writeHead(404).end();
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    requests.push(JSON.parse(body));
+    if (requests.at(-1).prompt.includes('wait for cancellation')) {
+      markWaiting();
+      return;
+    }
+    if (requests.at(-1).prompt.includes('simulate provider failure')) return res.writeHead(502).end('private upstream error');
+    res.end(JSON.stringify({ data: { text: 'A complete reply' } }));
+  });
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const registration = path.join(dir, 'opencode', 'service.json');
+  await fs.mkdir(path.dirname(registration));
+  await fs.writeFile(registration, JSON.stringify({
+    url: `http://127.0.0.1:${server.address().port}`, pid: process.pid, version: '2.7.0', password: 'test-service-password',
+  }));
+  await source.change('connect');
+  assert.deepEqual(source.state(), { enabled: true, online: true, error: null });
+  const events = [];
+  const external = new ExternalModels([], (event) => events.push(event), undefined, source);
+  const [model, ...otherModels] = await external.status();
+  assert.deepEqual(otherModels, []);
+  assert.deepEqual(model, {
+    id: model.id, name: 'Test Chat', source: 'opencode', provider: 'Test Provider', context: 16384,
+    online: true, local: false, tools: false, vision: false, pc: false, video: false,
+  });
+  assert.equal((await new OpenCodeModels(connected).status())[0].id, model.id);
+
+  await external.generate({ id: 'multi-turn', model: model.id, messages: [
+    { role: 'user', content: 'My nickname is Plum.' },
+    { role: 'assistant', content: 'I’ll remember.' },
+    { role: 'user', content: 'What’s my nickname?' },
+  ] });
+  assert.deepEqual(requests[0].model, { id: 'chat', providerID: 'test' });
+  assert.match(requests[0].prompt, /My nickname is Plum.*I’ll remember.*What’s my nickname/);
+  assert.deepEqual(events.map((e) => e.type), ['gen_start', 'tokens', 'done']);
+  assert.equal(events[1].text, 'A complete reply');
+
+  await external.generate({ id: 'tools', model: model.id, agent: {}, messages: [{ role: 'user', content: 'Hi' }] });
+  assert.match(events.at(-1).message, /text chat only/);
+  assert.equal(requests.length, 1);
+  const cancelled = external.generate({ id: 'stop', model: model.id, messages: [{ role: 'user', content: 'wait for cancellation' }] });
+  await waiting;
+  assert.equal(external.cancel('stop'), true);
+  await cancelled;
+  assert.deepEqual(events.at(-1), { type: 'done', id: 'stop', cancelled: true });
+
+  await external.generate({ id: 'provider', model: model.id, messages: [{ role: 'user', content: 'simulate provider failure' }] });
+  assert.match(events.at(-1).message, /usage limits/);
+  assert.doesNotMatch(events.at(-1).message, /private upstream error/);
+
+  listAvailable = false;
+  await source.change('refresh');
+  assert.match(source.state().error, /Update OpenCode V2/);
+  assert.equal((await external.status())[0].online, false);
+  await source.change('disconnect');
+  assert.deepEqual(await external.status(), []);
+  assert.equal(new OpenCodeModels(connected).state().enabled, false);
+});
 
 test('only accepts configured loopback HTTP or HTTPS endpoints with unique IDs', () => {
   const endpoint = { id: 'example', name: 'Example', baseUrl: 'http://127.0.0.1:8894/v1/' };

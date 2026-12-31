@@ -1,4 +1,5 @@
 import { externalTool, externalToolSpecs, type ExternalToolCall, type ExternalToolResult } from './externalTools';
+import { isOpenCodeModel, OpenCodeError, type OpenCodeModels } from './openCodeModels';
 
 export interface Endpoint {
   id: string;
@@ -23,6 +24,8 @@ export interface ModelStatus {
   vision: boolean;
   pc: boolean;
   video: boolean;
+  source?: 'opencode';
+  provider?: string;
 }
 
 export type ExternalProbeResult =
@@ -270,21 +273,23 @@ export class ExternalModels {
   private readonly pending = new Map<string, { call: string; finish: (allow: boolean) => void }>();
   private checking?: Promise<ModelStatus[]>;
 
-  constructor(private endpoints: Endpoint[], private readonly emit: (event: Event) => void, private readonly executeTool?: ExecuteTool) {}
+  constructor(private endpoints: Endpoint[], private readonly emit: (event: Event) => void, private readonly executeTool?: ExecuteTool,
+    private readonly openCode?: OpenCodeModels) {}
 
   reload(endpoints: Endpoint[]): void {
     this.endpoints = endpoints;
     this.checking = undefined;
   }
 
-  status(): Promise<ModelStatus[]> {
+  async status(): Promise<ModelStatus[]> {
     const snapshot = this.endpoints;
     this.checking ??= Promise.all(snapshot.map(async (endpoint) => ({
       id: endpoint.id, name: endpoint.name, context: endpoint.context, local: loopback(new URL(endpoint.baseUrl).hostname),
       tools: endpoint.tools, vision: endpoint.vision, pc: endpoint.pc, video: endpoint.video,
       online: await modelId(endpoint, AbortSignal.timeout(2500)).then(() => true, () => false),
     }))).finally(() => { this.checking = undefined; });
-    return this.checking;
+    const [external, openCode] = await Promise.all([this.checking, this.openCode?.status()]);
+    return openCode ? [...external, ...openCode] : external;
   }
 
   cancel(id: string): boolean {
@@ -344,6 +349,29 @@ export class ExternalModels {
     const { id, model, messages, agent, max_tokens } = msg;
     if (typeof id !== 'string' || this.active.has(id)) return;
     const send = (type: string, fields: Record<string, unknown> = {}) => this.emit({ ...fields, type, id });
+    if (isOpenCodeModel(model) && this.openCode) {
+      const history = wireMessages(messages, false);
+      if (!history || agent) {
+        send('error', { message: 'OpenCode models support text chat only.' });
+        return;
+      }
+      const controller = new AbortController();
+      this.active.set(id, controller);
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5 * 60_000)]);
+      try {
+        send('gen_start');
+        const text = await this.openCode.generate(model, history, signal);
+        signal.throwIfAborted();
+        send('tokens', { text, count: 0 });
+        send('done', { cancelled: false });
+      } catch (error) {
+        if (controller.signal.aborted) send('done', { cancelled: true });
+        else send('error', { message: error instanceof OpenCodeError ? error.message : 'OpenCode could not complete its reply. Check the service and provider, then try again.' });
+      } finally {
+        this.active.delete(id);
+      }
+      return;
+    }
     const endpoint = this.endpoints.find((item) => item.id === model);
     if (!endpoint) {
       send('error', { message: 'This external model is no longer configured.' });

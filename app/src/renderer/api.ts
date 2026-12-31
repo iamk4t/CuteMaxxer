@@ -109,6 +109,13 @@ export interface ExternalConfig {
   error: string | null;
   entries: ExternalEntry[];
   status?: ExternalModelStatus[];
+  openCode: OpenCodeState;
+}
+
+export interface OpenCodeState {
+  enabled: boolean;
+  online: boolean;
+  error: string | null;
 }
 
 export type ExternalProbeResult =
@@ -131,6 +138,8 @@ export interface ExternalModelStatus {
   vision: boolean;
   pc: boolean;
   video: boolean;
+  source?: 'opencode';
+  provider?: string;
 }
 
 export interface LmxBridge {
@@ -147,6 +156,7 @@ export interface LmxBridge {
   setIcon(dataUrl: string): Promise<boolean>;
   status(): Promise<{ running: boolean; error: string | null } | null>;
   externalModels?(): Promise<ExternalModelStatus[]>;
+  openCodeModels?(action: 'connect' | 'refresh' | 'disconnect'): Promise<{ status: ExternalModelStatus[]; openCode: OpenCodeState } | null>;
   externalConfig?(): Promise<ExternalConfig | null>;
   externalReload?(): Promise<ExternalConfig | null>;
   externalSave?(entries: ExternalEntry[]): Promise<{ ok: true; file: string; entries: ExternalEntry[]; status: ExternalModelStatus[] } | { ok: false; error: string }>;

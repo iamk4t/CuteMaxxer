@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('lmx', {
   setIcon: (dataUrl: string): Promise<boolean> => ipcRenderer.invoke('lmx:setIcon', dataUrl),
   status: (): Promise<{ running: boolean; error: string | null }> => ipcRenderer.invoke('lmx:status'),
   externalModels: (): Promise<unknown> => ipcRenderer.invoke('lmx:externalModels'),
+  openCodeModels: (action: 'connect' | 'refresh' | 'disconnect'): Promise<unknown> => ipcRenderer.invoke('lmx:openCodeModels', action),
   externalConfig: (): Promise<unknown> => ipcRenderer.invoke('lmx:externalConfig'),
   externalReload: (): Promise<unknown> => ipcRenderer.invoke('lmx:externalReload'),
   externalSave: (entries: unknown): Promise<unknown> => ipcRenderer.invoke('lmx:externalSave', entries),

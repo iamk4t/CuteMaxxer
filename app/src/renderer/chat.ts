@@ -384,9 +384,12 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
     return true;
   };
   syncOwn();
-  const mapExternal = (list: ExternalModelStatus[]): ModelRec[] => list.map(({ id, name, context, tools, vision, pc, video }) => ({
-    id, name, tools, vision, external: true, externalPc: pc, externalVideo: video, maker: 'External API', released: '', context: `${Math.round(context / 1024)}K`,
-    blurb: 'Runs on an external API server.', aa_index: null, available_in: '', fits: true, best: false, fastest: false,
+  const mapExternal = (list: ExternalModelStatus[]): ModelRec[] => list.map(({ id, name, context, tools, vision, pc, video, source, provider }) => ({
+    id, name, tools, vision, external: true, externalPc: pc, externalVideo: video,
+    maker: source === 'opencode' ? (provider && provider !== 'OpenCode' ? `${provider} via OpenCode` : 'via OpenCode') : 'External API',
+    released: '', context: `${Math.round(context / 1024)}K`,
+    blurb: source === 'opencode' ? 'Text chat through OpenCode.' : 'Runs on an external API server.',
+    aa_index: null, available_in: '', fits: true, best: false, fastest: false,
     context_max: context, context_max_model: context,
   }));
   let externalModels: ModelRec[] = mapExternal(ctx.external ?? []);
@@ -395,8 +398,9 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
   let localExternal = new Set((ctx.external ?? []).filter((m) => m.local).map((m) => m.id));
   let externalOnline = new Set((ctx.external ?? []).filter((m) => m.online).map((m) => m.id));
   const externalStatus = (id: string) => {
-    if (!externalOnline.has(id)) return 'Offline · start its server';
     const m = findModel(id);
+    if (id.startsWith('external:oc.')) return `${m?.maker ?? 'OpenCode'} · ${externalOnline.has(id) ? 'Text chat' : 'Offline'}`;
+    if (!externalOnline.has(id)) return 'Offline · start its server';
     return ['Online', 'Text', ...(m?.tools ? ['Tools'] : []), ...(m?.vision ? ['Vision'] : [])].join(' · ');
   };
   const isHere = (id: string): boolean => id.startsWith('external:') ? externalOnline.has(id) : downloaded.has(id) || variantsOf(id).some((v) => v.status === 'done');
@@ -414,11 +418,10 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
   }
 
   async function refreshExternal(): Promise<void> {
-    if (!externalModels.length) return;
+    const previous = ctx.external ?? [];
     const models = await window.lmx.externalModels?.().catch(() => null);
     if (!models) return;
-    const online = new Set(models.filter((m) => m.online).map((m) => m.id));
-    if (models.length === externalModels.length && online.size === externalOnline.size && [...online].every((id) => externalOnline.has(id))) return;
+    if (JSON.stringify(previous) === JSON.stringify(models)) return;
     applyExternal(models);
   }
 

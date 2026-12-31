@@ -21,6 +21,7 @@ import { mediaList, openMedia } from './media';
 import { GgufProbe, headerFile, hubSearch, probeGguf, quantVariants, repoListing } from './hub';
 import { EngineProcess } from './engine';
 import { ExternalModels, parseEndpoints, probeExternalEndpoint, scanLocalEndpoints } from './externalModels';
+import { OpenCodeModels } from './openCodeModels';
 import { ENGINE_WORKSPACE_TOOLS, desktopArgs, workspaceTool, type ExternalToolCall } from './externalTools';
 import { PcOverlay } from './pcOverlay';
 import { Skills } from './skills';
@@ -78,6 +79,7 @@ function readExternalConfig() {
 function externalEndpoints() {
   return readExternalConfig().parsed ?? [];
 }
+const openCodeModels = new OpenCodeModels(path.join(app.getPath('userData'), 'opencode-models.enabled'));
 const externalModels = new ExternalModels(externalEndpoints(), (m) => {
   if (typeof m.id === 'string' && pcOverlay.owns(m.id)) {
     const hidden = pcOverlay.hides(m.id);
@@ -85,7 +87,7 @@ const externalModels = new ExternalModels(externalEndpoints(), (m) => {
     if (hidden) return;
   }
   toUI(m);
-}, executeExternalTool);
+}, executeExternalTool, openCodeModels);
 
 const CSP = [
   "default-src 'none'",
@@ -909,16 +911,25 @@ ipcMain.handle('lmx:videoPrefs', (e, p: unknown) => {
 
     ipcMain.handle('lmx:status', (e) => (fromOurUI(e.senderFrame?.url) ? engineStatus : null));
     ipcMain.handle('lmx:externalModels', (e) => (fromOurUI(e.senderFrame?.url) ? externalModels.status() : []));
-    ipcMain.handle('lmx:externalConfig', (e) => {
+    ipcMain.handle('lmx:externalConfig', async (e) => {
       if (!fromOurUI(e.senderFrame?.url)) return null;
       const cfg = readExternalConfig();
-      return { file: cfg.file, error: cfg.error, entries: cfg.entries };
+      return { file: cfg.file, error: cfg.error, entries: cfg.entries, status: await externalModels.status(), openCode: openCodeModels.state() };
     });
     ipcMain.handle('lmx:externalReload', async (e) => {
       if (!fromOurUI(e.senderFrame?.url)) return null;
       const cfg = readExternalConfig();
       externalModels.reload(cfg.parsed ?? []);
-      return { file: cfg.file, error: cfg.error, entries: cfg.entries, status: await externalModels.status() };
+      return { file: cfg.file, error: cfg.error, entries: cfg.entries, status: await externalModels.status(), openCode: openCodeModels.state() };
+    });
+    ipcMain.handle('lmx:openCodeModels', async (e, action: unknown) => {
+      if (!fromOurUI(e.senderFrame?.url) || (action !== 'connect' && action !== 'refresh' && action !== 'disconnect')) return null;
+      try {
+        await openCodeModels.change(action);
+        return { status: await externalModels.status(), openCode: openCodeModels.state() };
+      } catch {
+        return { status: await externalModels.status(), openCode: { ...openCodeModels.state(), error: 'Could not save the OpenCode connection in this CuteMaxxer profile.' } };
+      }
     });
     ipcMain.handle('lmx:externalSave', async (e, entries: unknown) => {
       if (!fromOurUI(e.senderFrame?.url)) return { ok: false, error: 'Unauthorized.' };

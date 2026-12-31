@@ -2,9 +2,21 @@
 
 ![CuteMaxxer — Local AI in Bubblegum Rose](assets/social/cutemaxxer-preview.png)
 
-CuteMaxxer is a pink fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer). Use Ollama, LM Studio, llama.cpp, vLLM, or another OpenAI-compatible server for chat, MaxxBot, vision, PC Maxxer, and scripted video.
+CuteMaxxer is a pink fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer). Chat with providers you use in OpenCode, or connect Ollama, LM Studio, llama.cpp, vLLM, and other OpenAI-compatible servers for chat, MaxxBot, vision, PC Maxxer, and scripted video.
 
-**[Explore all features →](FEATURES.md)** · [Build from source](#build-from-source) · [Install with an agent](#install-with-an-agent) · [Connect a model](#external-models-fork-preview)
+**[Explore all features →](FEATURES.md)** · [Use OpenCode models](#use-your-opencode-models) · [Build from source](#build-from-source) · [Install with an agent](#install-with-an-agent) · [Connect an API server](#external-models-fork-preview)
+
+## Use your OpenCode models
+
+1. Start [OpenCode V2](https://opencode.ai/docs/) on this computer and connect your providers there. CuteMaxxer uses the running local OpenCode service and its existing sign-ins.
+2. In CuteMaxxer, go to **Models → Local / API → Connect OpenCode**. Expand the model list to see what's available by provider. If you connect another provider later, click **Refresh models**.
+3. Open the chat model picker and select a model labeled **via OpenCode**. Use **Disconnect** in **Local / API** to remove the source from CuteMaxxer.
+
+![CuteMaxxer’s OpenCode connection card with an example model list grouped by provider](assets/social/cutemaxxer-opencode.png)
+
+OpenCode support is a **text chat preview**. Each reply appears when it is complete. Image attachments, MaxxBot tools, PC Maxxer, and scripted video are unavailable through this connection. The selected provider receives your message and the relevant conversation history through OpenCode; OpenCode plan limits and provider billing apply.
+
+**Can't connect?** Check `opencode service status` and, if needed, run `opencode service start`. Update OpenCode V2 if the model or text generation API is unavailable. If the catalog is empty, connect a provider in OpenCode and refresh the list in CuteMaxxer.
 
 ## Build from source
 

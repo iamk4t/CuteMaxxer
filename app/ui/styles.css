@@ -2148,6 +2148,14 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .srv-form { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
 .srv-form-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .srv-form-head h3 { margin: 0; font-size: 15px; }
+.srv-opencode { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.srv-oc-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.srv-oc-title > svg { color: var(--accent); }
+.srv-oc-copy { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.srv-oc-models { color: var(--text-2); font-size: 12px; }
+.srv-oc-models summary { padding: 8px 0 0; border-top: 1px solid var(--line); font-weight: 600; }
+.srv-oc-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; max-height: 260px; overflow: auto; margin-top: 12px; }
+.srv-oc-groups ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .srv-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .srv-chip { border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text-2); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
 .srv-chip:hover { border-color: var(--accent); color: var(--text); }
