@@ -399,7 +399,11 @@ export function runMain(root: HTMLElement, ctx: MainCtx, onRescan: () => void): 
   let externalOnline = new Set((ctx.external ?? []).filter((m) => m.online).map((m) => m.id));
   const externalStatus = (id: string) => {
     const m = findModel(id);
-    if (id.startsWith('external:oc.')) return `${m?.maker ?? 'OpenCode'} · ${externalOnline.has(id) ? 'Text chat' : 'Offline'}`;
+    if (id.startsWith('external:oc.')) {
+      return externalOnline.has(id)
+        ? [m?.maker ?? 'via OpenCode', 'Text', m?.tools ? 'Tools' : null, m?.vision ? 'Vision' : null].filter(Boolean).join(' · ')
+        : `${m?.maker ?? 'via OpenCode'} · Offline`;
+    }
     if (!externalOnline.has(id)) return 'Offline · start its server';
     return ['Online', 'Text', ...(m?.tools ? ['Tools'] : []), ...(m?.vision ? ['Vision'] : [])].join(' · ');
   };

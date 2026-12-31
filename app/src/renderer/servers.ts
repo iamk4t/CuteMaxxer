@@ -180,9 +180,9 @@ export function createServers(deps: ServersDeps): { el: HTMLElement; load(): Pro
         h('div', { class: 'srv-oc-title' }, icon('bolt', 20), h('h3', null, 'OpenCode'),
           h('span', { class: `srv-badge ${openCode.online ? 'on' : ''}` },
             openCode.enabled ? openCode.online ? 'Connected' : 'Offline' : 'Not connected')),
-        h('span', { class: 'srv-badge' }, 'Text chat'),
+        h('span', { class: 'srv-badge' }, 'Model source'),
       ),
-      h('p', { class: 'srv-oc-copy' }, 'Use models from the providers you’ve already connected in OpenCode. Pick a model explicitly in chat; OpenCode sends the conversation to that provider.'),
+      h('p', { class: 'srv-oc-copy' }, 'Use providers you’ve connected in OpenCode for streaming chat and, on supported models, vision, MaxxBot, PC Maxxer, and scripted video. OpenCode sends the inputs to the selected provider.'),
       h('div', { class: 'srv-bar' },
         h('button', { class: 'btn btn-primary btn-sm', type: 'button', disabled: openCodeBusy,
           onclick: () => void changeOpenCode(openCode.enabled ? 'refresh' : 'connect') },
@@ -197,7 +197,8 @@ export function createServers(deps: ServersDeps): { el: HTMLElement; load(): Pro
         ontoggle: (event: Event) => { openCodeExpanded = (event.currentTarget as HTMLDetailsElement).open; } },
       h('summary', null, `${models.length} chat ${models.length === 1 ? 'model' : 'models'} · ${groups.size} ${groups.size === 1 ? 'provider' : 'providers'}`),
       h('div', { class: 'srv-oc-groups' }, ...Array.from(groups, ([provider, list]) =>
-        h('div', null, h('b', null, provider), h('ul', null, ...list.map((m) => h('li', null, m.name))))))) : null,
+        h('div', null, h('b', null, provider), h('ul', null, ...list.map((m) => h('li', null,
+          [m.name, m.tools ? 'Tools' : null, m.vision ? 'Vision' : null].filter(Boolean).join(' · ')))))))) : null,
     );
   }
 

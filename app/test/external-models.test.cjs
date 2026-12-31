@@ -7,9 +7,10 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { ExternalModels, parseEndpoints, probeExternalEndpoint } = require('../dist/main/externalModels.js');
 const { OpenCodeModels } = require('../dist/main/openCodeModels.js');
+const { connectOpenCodeTools } = require('../dist/main/openCodeTools.js');
 const { desktopArgs, externalTool, externalToolSpecs, workspaceTool } = require('../dist/main/externalTools.js');
 
-test('discovers and reuses an authenticated OpenCode service for explicit text chat', { timeout: 5000 }, async (t) => {
+test('streams authenticated OpenCode turns, honors capabilities, and scopes permissions', { timeout: 5000 }, async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cutemaxxer-opencode-'));
   const state = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = dir;
@@ -26,6 +27,11 @@ test('discovers and reuses an authenticated OpenCode service for explicit text c
   assert.match(source.state().error, /Start or update OpenCode/);
 
   const requests = [];
+  const sessions = new Map();
+  const stopped = [];
+  const deleted = [];
+  let eventStream;
+  let confirmPermissions = true;
   let listAvailable = true;
   let markWaiting;
   const waiting = new Promise((resolve) => { markWaiting = resolve; });
@@ -40,19 +46,53 @@ test('discovers and reuses an authenticated OpenCode service for explicit text c
       if (!listAvailable) return res.writeHead(404).end();
       return res.end(JSON.stringify({ data: [
         { id: 'chat', modelID: 'upstream-model-name', type: 'chat', providerID: 'test', name: 'Test Chat', limit: { context: 16384 } },
+        { id: 'tools', type: 'chat', providerID: 'test', name: 'Test Tool Model', capabilities: { tools: true, input: ['text', 'image'] } },
         { id: 'image', type: 'image', providerID: 'test', name: 'Test Image' },
       ] }));
     }
-    if (req.method !== 'POST' || req.url !== '/api/experimental/generate/text') return res.writeHead(404).end();
+    if (req.url === '/api/event') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write('data: {"type":"server.connected"}\n\n');
+      eventStream = res;
+      return;
+    }
     let body = '';
     for await (const chunk of req) body += chunk;
-    requests.push(JSON.parse(body));
-    if (requests.at(-1).prompt.includes('wait for cancellation')) {
+    if (req.method === 'POST' && req.url === '/api/session') {
+      const session = JSON.parse(body);
+      const id = `ses_fixture${sessions.size}`;
+      sessions.set(id, session);
+      return res.end(JSON.stringify({ data: { id, permissions: confirmPermissions ? session.permissions : [] } }));
+    }
+    const route = /^\/api\/session\/(ses_\w+)(?:\/(prompt|interrupt))?$/.exec(req.url);
+    if (!route) return res.writeHead(404).end();
+    const [, id, action] = route;
+    if (req.method === 'DELETE' && !action) {
+      deleted.push(id);
+      return res.writeHead(204).end();
+    }
+    if (action === 'interrupt') {
+      stopped.push(id);
+      return res.writeHead(204).end();
+    }
+    if (action !== 'prompt') return res.writeHead(404).end();
+    const prompt = JSON.parse(body);
+    requests.push({ ...sessions.get(id), prompt });
+    const emit = (type, fields = {}, sessionID = id) => {
+      eventStream.write(`data: ${JSON.stringify({ type, data: { sessionID, ...fields } })}\n\n`);
+    };
+    res.end('{}');
+    if (prompt.text.includes('wait for cancellation')) {
       markWaiting();
       return;
     }
-    if (requests.at(-1).prompt.includes('simulate provider failure')) return res.writeHead(502).end('private upstream error');
-    res.end(JSON.stringify({ data: { text: 'A complete reply' } }));
+    if (prompt.text.includes('simulate provider failure')) return emit('session.execution.failed', { error: 'private upstream error' });
+    const block = { assistantMessageID: 'msg_reply', ordinal: 0 };
+    emit('session.text.delta', { ...block, delta: 'Not this session' }, 'ses_unrelated');
+    emit('session.text.delta', { ...block, delta: 'A streamed ' });
+    emit('session.text.delta', { ...block, delta: 'reply' });
+    emit('session.text.ended', { ...block, text: 'A streamed reply' });
+    emit('session.execution.succeeded');
   });
   t.after(() => { server.closeAllConnections(); server.close(); });
   server.listen(0, '127.0.0.1');
@@ -66,12 +106,13 @@ test('discovers and reuses an authenticated OpenCode service for explicit text c
   assert.deepEqual(source.state(), { enabled: true, online: true, error: null });
   const events = [];
   const external = new ExternalModels([], (event) => events.push(event), undefined, source);
-  const [model, ...otherModels] = await external.status();
+  const [model, toolModel, ...otherModels] = await external.status();
   assert.deepEqual(otherModels, []);
   assert.deepEqual(model, {
     id: model.id, name: 'Test Chat', source: 'opencode', provider: 'Test Provider', context: 16384,
     online: true, local: false, tools: false, vision: false, pc: false, video: false,
   });
+  assert.deepEqual([toolModel.tools, toolModel.vision, toolModel.pc, toolModel.video, toolModel.local], [true, true, true, true, false]);
   assert.equal((await new OpenCodeModels(connected).status())[0].id, model.id);
 
   await external.generate({ id: 'multi-turn', model: model.id, messages: [
@@ -80,22 +121,35 @@ test('discovers and reuses an authenticated OpenCode service for explicit text c
     { role: 'user', content: 'What’s my nickname?' },
   ] });
   assert.deepEqual(requests[0].model, { id: 'chat', providerID: 'test' });
-  assert.match(requests[0].prompt, /My nickname is Plum.*I’ll remember.*What’s my nickname/);
-  assert.deepEqual(events.map((e) => e.type), ['gen_start', 'tokens', 'done']);
-  assert.equal(events[1].text, 'A complete reply');
+  assert.match(requests[0].prompt.text, /My nickname is Plum.*I’ll remember.*What’s my nickname/);
+  assert.deepEqual(requests[0].permissions, [{ action: '*', resource: '*', effect: 'deny' }]);
+  assert.deepEqual(events.map((e) => e.type), ['gen_start', 'tokens', 'tokens', 'done']);
+  assert.equal(events.filter((e) => e.type === 'tokens').map((e) => e.text).join(''), 'A streamed reply');
 
   await external.generate({ id: 'tools', model: model.id, agent: {}, messages: [{ role: 'user', content: 'Hi' }] });
-  assert.match(events.at(-1).message, /text chat only/);
+  assert.match(events.at(-1).message, /cannot handle/);
   assert.equal(requests.length, 1);
+  const uri = 'data:image/png;base64,abc=';
+  await external.generate({ id: 'image', model: toolModel.id, messages: [{ role: 'user', content: 'Describe this', images: [uri] }] });
+  assert.equal(requests[1].prompt.files[0].uri, uri);
+  assert.match(requests[1].prompt.text, /Attached image: image-1.png/);
+  assert.doesNotMatch(requests[1].prompt.text, /base64/);
+
   const cancelled = external.generate({ id: 'stop', model: model.id, messages: [{ role: 'user', content: 'wait for cancellation' }] });
   await waiting;
   assert.equal(external.cancel('stop'), true);
   await cancelled;
   assert.deepEqual(events.at(-1), { type: 'done', id: 'stop', cancelled: true });
+  assert.deepEqual(stopped, ['ses_fixture2']);
+  assert.deepEqual(deleted, ['ses_fixture0', 'ses_fixture1', 'ses_fixture2']);
 
   await external.generate({ id: 'provider', model: model.id, messages: [{ role: 'user', content: 'simulate provider failure' }] });
   assert.match(events.at(-1).message, /usage limits/);
   assert.doesNotMatch(events.at(-1).message, /private upstream error/);
+  confirmPermissions = false;
+  await external.generate({ id: 'permissions', model: model.id, messages: [{ role: 'user', content: 'Do not forward this' }] });
+  assert.match(events.at(-1).message, /did not confirm/);
+  assert.equal(requests.length, 4);
 
   listAvailable = false;
   await source.change('refresh');
@@ -104,6 +158,58 @@ test('discovers and reuses an authenticated OpenCode service for explicit text c
   await source.change('disconnect');
   assert.deepEqual(await external.status(), []);
   assert.equal(new OpenCodeModels(connected).state().enabled, false);
+});
+
+test('OpenCode MCP forwards only offered tools from its own session', async (t) => {
+  const sent = [];
+  const original = globalThis.WebSocket;
+  let socket;
+  globalThis.WebSocket = class extends EventTarget {
+    static OPEN = 1;
+    readyState = 1;
+    constructor(url) {
+      super();
+      socket = this;
+      assert.equal(url.host, '127.0.0.1:3210');
+      assert.equal(url.searchParams.get('ticket'), 'fixture-ticket');
+      queueMicrotask(() => {
+        this.receive({ id: 1, method: 'initialize' });
+        this.receive({ id: 2, method: 'tools/list' });
+      });
+    }
+    receive(request) {
+      this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ jsonrpc: '2.0', ...request }) }));
+    }
+    send(message) { sent.push(JSON.parse(message)); }
+    close() { this.readyState = 3; }
+  };
+  t.after(() => { globalThis.WebSocket = original; });
+  const tool = { name: 'pc_look', description: 'Read an active window', inputSchema: { type: 'object' } };
+  const invocations = [];
+  const api = {
+    url: (route) => new URL(route, 'http://127.0.0.1:3210'),
+    json: async (route, _signal, options) => {
+      assert.match(route, /^\/api\/experimental\/client-mcp\/token\?/);
+      assert.equal(options.ticket, true);
+      return { data: { ticket: 'fixture-ticket' } };
+    },
+  };
+  const stop = await connectOpenCodeTools(api, 'workspace', 'cutemaxxer_test', 'ses_own', [tool],
+    async (name, args) => { invocations.push([name, args]); return 'Fixture window'; },
+    AbortSignal.timeout(2000), () => assert.fail('Unexpected tool connection loss'));
+  t.after(stop);
+  assert.deepEqual(sent[1].result.tools, [tool]);
+  const call = (id, name, sessionID) => socket.receive({
+    id, method: 'tools/call', params: { name, arguments: {}, _meta: { 'ai.opencode/sessionID': sessionID } },
+  });
+  call(3, 'pc_look', 'ses_other');
+  call(4, 'run_shell_command', 'ses_own');
+  call(5, 'pc_look', 'ses_own');
+  await new Promise(setImmediate);
+  assert.deepEqual(invocations, [['pc_look', '{}']]);
+  assert.deepEqual(sent.slice(2).map((reply) => [reply.id, reply.error?.code ?? reply.result.content[0].text]), [
+    [3, -32602], [4, -32602], [5, 'Fixture window'],
+  ]);
 });
 
 test('only accepts configured loopback HTTP or HTTPS endpoints with unique IDs', () => {

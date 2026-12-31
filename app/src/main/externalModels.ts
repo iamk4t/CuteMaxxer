@@ -1,5 +1,7 @@
 import { externalTool, externalToolSpecs, type ExternalToolCall, type ExternalToolResult } from './externalTools';
-import { isOpenCodeModel, OpenCodeError, type OpenCodeModels } from './openCodeModels';
+import { isOpenCodeModel, type OpenCodeModels } from './openCodeModels';
+import { OpenCodeError } from './openCodeApi';
+import { chunks, sseEvents } from './sse';
 
 export interface Endpoint {
   id: string;
@@ -58,6 +60,17 @@ interface WireCall {
   function: { name: string; arguments: string };
 }
 
+function addModeInstructions(history: Fields[], config: Fields | null): void {
+  if (config?.pc) history.unshift({
+    role: 'system',
+    content: 'You are PC Maxxer. Use only the supplied tools: pc_look, pc_find, pc_open, pc_click, pc_double_click, pc_right_click, pc_type, pc_type_enter, pc_key, pc_scroll, pc_drag, pc_move, pc_focus, pc_close, and pc_wait. Ask for the active window with pc_look first, unless the user asked to open an app or website. Never enter passwords or payment information. Review the window after each action and report only what succeeded.',
+  });
+  if (config?.video) history.unshift({
+    role: 'system',
+    content: 'Create a silent canvas animation using render_animation. Pass the full plain JavaScript source in content. Define const video = { width: 1080, height: 1920, fps: 24, duration: 5, background: "#141413" }; and function draw(ctx, t, W, H) { /* paint every frame based on t in seconds */ }. Follow the requested size and duration instead of the example values. Use standard Canvas 2D calls, no imports, network, audio, timers or state between frames. Call the tool to render the video before reporting completion. The user must approve the render.',
+  });
+}
+
 export function parseEndpoints(value: unknown): Endpoint[] {
   if (!Array.isArray(value) || value.length > 32) throw new Error('Expected up to 32 external model entries.');
   const seen = new Set<string>();
@@ -86,22 +99,6 @@ function headers(endpoint: Endpoint): Record<string, string> {
   const key = endpoint.apiKeyEnv && process.env[endpoint.apiKeyEnv];
   if (endpoint.apiKeyEnv && !key) throw new Error('The configured API key environment variable is missing.');
   return key ? { Authorization: `Bearer ${key}` } : {};
-}
-
-async function* chunks(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      yield decoder.decode(value, { stream: true });
-    }
-    yield decoder.decode();
-  } finally {
-    await reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
 }
 
 async function fetchModelIds(baseUrl: string, hdrs: Record<string, string>, signal: AbortSignal): Promise<string[]> {
@@ -183,23 +180,6 @@ export async function scanLocalEndpoints(timeoutMs = 900): Promise<LocalScanHit[
   return results.filter((hit): hit is LocalScanHit => hit !== null);
 }
 
-async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
-  let pending = '';
-  for await (const chunk of chunks(body)) {
-    pending += chunk;
-    let end: RegExpExecArray | null;
-    while ((end = /\r?\n\r?\n/.exec(pending))) {
-      if (end.index > MAX_BODY) throw new Error('External model stream event is too large.');
-      const data = pending.slice(0, end.index).split(/\r?\n/).filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice(5).replace(/^ /, '')).join('\n');
-      pending = pending.slice(end.index + end[0].length);
-      if (data) yield data;
-    }
-    if (pending.length > MAX_BODY) throw new Error('External model stream event is too large.');
-  }
-  if (pending.trim()) throw new Error('External model sent an incomplete stream event.');
-}
-
 function wireMessages(messages: unknown, vision: boolean): Fields[] | null {
   if (!Array.isArray(messages) || messages.length > 2000) return null;
   const out: Fields[] = [];
@@ -244,7 +224,7 @@ async function streamTurn(body: ReadableStream<Uint8Array>, send: EmitTurn) {
   let text = '';
   let reason = '';
   let done = false;
-  for await (const data of events(body)) {
+  for await (const data of sseEvents(body, MAX_BODY)) {
     if (data === '[DONE]') {
       done = true;
       break;
@@ -309,10 +289,10 @@ export class ExternalModels {
     return this.active.has(id);
   }
 
-  private async invoke(id: string, call: string, proposal: WireCall, agent: Fields, send: EmitTurn, signal: AbortSignal): Promise<string> {
+  private async invoke(id: string, call: string, proposal: WireCall['function'], agent: Fields, send: EmitTurn, signal: AbortSignal): Promise<string> {
     const workspace = typeof agent.workspace === 'string' ? agent.workspace : undefined;
     const browser = typeof agent.browser === 'string' && /^[\w-]{1,40}$/.test(agent.browser) ? agent.browser : undefined;
-    const tool = externalTool(proposal.function.name, proposal.function.arguments, workspace, agent.pc === true, agent.video === true);
+    const tool = externalTool(proposal.name, proposal.arguments, workspace, agent.pc === true, agent.video === true);
     if (!tool || !this.executeTool) return 'That tool or its arguments are not available. Do not retry the same request.';
     const bypass = agent.bypass === true;
     const allowed = bypass ? true : await new Promise<boolean>((resolve) => {
@@ -350,19 +330,34 @@ export class ExternalModels {
     if (typeof id !== 'string' || this.active.has(id)) return;
     const send = (type: string, fields: Record<string, unknown> = {}) => this.emit({ ...fields, type, id });
     if (isOpenCodeModel(model) && this.openCode) {
-      const history = wireMessages(messages, false);
-      if (!history || agent) {
-        send('error', { message: 'OpenCode models support text chat only.' });
-        return;
-      }
       const controller = new AbortController();
       this.active.set(id, controller);
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5 * 60_000)]);
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30 * 60_000)]);
       try {
-        send('gen_start');
-        const text = await this.openCode.generate(model, history, signal);
+        const selected = await this.openCode.model(model);
         signal.throwIfAborted();
-        send('tokens', { text, count: 0 });
+        const history = wireMessages(messages, selected.status.vision);
+        const config = agent && typeof agent === 'object' && selected.status.tools && this.executeTool ? agent as Fields : null;
+        if (!history || (agent && !config) || (config?.pc && config.video)) {
+          throw new OpenCodeError('This OpenCode model cannot handle these messages or this mode.');
+        }
+        addModeInstructions(history, config);
+        const tools = config ? externalToolSpecs(typeof config.workspace === 'string' ? config.workspace : undefined,
+          config.pc === true, config.video === true).map(({ function: tool }) => ({
+          name: tool.name, description: tool.description, inputSchema: tool.parameters,
+        })) : [];
+        let nextCall = 0;
+        send('gen_start');
+        await this.openCode.stream(selected.ref, {
+          history, tools,
+          invoke: (name, args, toolSignal) => {
+            if (!config) return Promise.resolve('Tools are disabled.');
+            send('turn_end', { calls: 1 });
+            return this.invoke(id, `opencode-${++nextCall}`, { name, arguments: args }, config, send, toolSignal);
+          },
+          token: (text, think, thinkDone) => send('tokens', { text, count: 0, think, think_done: thinkDone }),
+        }, signal);
+        signal.throwIfAborted();
         send('done', { cancelled: false });
       } catch (error) {
         if (controller.signal.aborted) send('done', { cancelled: true });
@@ -394,14 +389,7 @@ export class ExternalModels {
         return;
       }
       const tools = config ? externalToolSpecs(typeof config.workspace === 'string' ? config.workspace : undefined, config.pc === true, config.video === true) : undefined;
-      if (config?.pc) history.unshift({
-        role: 'system',
-        content: 'You are PC Maxxer. Use only the supplied tools: pc_look, pc_find, pc_open, pc_click, pc_double_click, pc_right_click, pc_type, pc_type_enter, pc_key, pc_scroll, pc_drag, pc_move, pc_focus, pc_close, and pc_wait. Ask for the active window with pc_look first, unless the user asked to open an app or website. Never enter passwords or payment information. Review the window after each action and report only what succeeded.',
-      });
-      if (config?.video) history.unshift({
-        role: 'system',
-        content: 'Create a silent canvas animation using render_animation. Pass the full plain JavaScript source in content. Define const video = { width: 1080, height: 1920, fps: 24, duration: 5, background: "#141413" }; and function draw(ctx, t, W, H) { /* paint every frame based on t in seconds */ }. Follow the requested size and duration instead of the example values. Use standard Canvas 2D calls, no imports, network, audio, timers or state between frames. Call the tool to render the video before reporting completion. The user must approve the render.',
-      });
+      addModeInstructions(history, config);
       for (let turn = 0; turn <= MAX_TOOL_ROUNDS; turn++) {
         const body = JSON.stringify({
           model: selected, stream: true, messages: history, ...(tools && { tools }),
@@ -428,7 +416,7 @@ export class ExternalModels {
         send('turn_end', { calls: calls.length });
         history.push({ role: 'assistant', content: text || null, tool_calls: calls });
         for (const [index, call] of calls.entries()) {
-          const result = await this.invoke(id, `external-${turn}-${index}`, call, config, send, signal);
+          const result = await this.invoke(id, `external-${turn}-${index}`, call.function, config, send, signal);
           history.push({ role: 'tool', tool_call_id: call.id, content: result });
         }
       }
