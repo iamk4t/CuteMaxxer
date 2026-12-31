@@ -4,7 +4,7 @@
 
 CuteMaxxer is a pink fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer). Use Ollama, LM Studio, llama.cpp, vLLM, or another OpenAI-compatible server for chat, MaxxBot, vision, PC Maxxer, and scripted video.
 
-[Build from source](#build-from-source) · [Install with an agent](#install-with-an-agent) · [Connect a model](#external-models-fork-preview)
+**[Explore all features →](FEATURES.md)** · [Build from source](#build-from-source) · [Install with an agent](#install-with-an-agent) · [Connect a model](#external-models-fork-preview)
 
 ## Build from source
 
