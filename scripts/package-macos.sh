@@ -127,7 +127,7 @@ fi
 sign() { codesign --force --timestamp=none ${keychain:+--keychain "$keychain"} --sign "$SIGN" "$@" 2>"$work/sign.log" || { cat "$work/sign.log" >&2; echo "Could not sign $*" >&2; exit 1; }; }
 sign --identifier "$APP_ID.moltenvk" "$res/engine/libMoltenVK.dylib"
 sign --identifier "$APP_ID.engine" "$res/engine/lmx-engine"
-find "$in/Frameworks" -type f \( -name '*.dylib' -o -name '*.so' -o -name chrome_crashpad_handler -o -name ShipIt \) -print0 | while IFS= read -r -d '' f; do sign "$f"; done
+find "$in/Frameworks" -type f \( -name '*.dylib' -o -name '*.so' -o -name app_shim_loader -o -name chrome_crashpad_handler -o -name ShipIt \) -print0 | while IFS= read -r -d '' f; do sign "$f"; done
 for f in "$in/Frameworks/"*.framework; do sign "$f"; done
 for f in "$in/Frameworks/"*.app; do sign "$f"; done
 sign "$bundle"
