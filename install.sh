@@ -95,7 +95,7 @@ build_from_source() {
 
 install_linux() {
   share="${XDG_DATA_HOME:-$HOME/.local/share}"
-  dir="${LMX_INSTALL_DIR:-$share/LocalMaxxer/app}"
+  dir="${LMX_INSTALL_DIR:-$share/CuteMaxxer/app}"
   bin="$HOME/.local/bin"
   say "Unpacking..."
   mkdir -p "$tmp/x"
@@ -105,64 +105,70 @@ install_linux() {
     die "The CuteMaxxer engine cannot run on this Linux: $(head -1 "$tmp/eng.err")
   Update your distribution, or build from source with: curl -fsSL https://raw.githubusercontent.com/$REPO/$SOURCE_REF/install.sh | LMX_FROM_SOURCE=1 sh"
   fi
-  if [ -e "$dir" ] && [ ! -x "$dir/cutemaxxer" ] && [ ! -x "$dir/localmaxxer" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
-    die "$dir already exists and is not a CuteMaxxer install. Pick another folder with LMX_INSTALL_DIR."
-  fi
-  if pgrep -f "$dir/" >/dev/null 2>&1; then
-    say "Closing the running CuteMaxxer..."
-    pkill -f "$dir/" 2>/dev/null || true
-    sleep 2
-    pkill -9 -f "$dir/" 2>/dev/null || true
+  case "$dir" in /*) ;; *) dir="$PWD/$dir" ;; esac
+  case "${dir##*/}" in ''|.|..) die "Pick a dedicated installation folder with LMX_INSTALL_DIR." ;; esac
+  [ ! -L "$dir" ] || die "$dir is a symbolic link. Choose a dedicated folder."
+  if [ -e "$dir" ]; then
+    [ -d "$dir" ] || die "$dir is not a directory."
+    if [ -n "$(ls -A "$dir")" ]; then
+      [ -x "$dir/cutemaxxer" ] && [ ! -e "$dir/localmaxxer" ] &&
+        grep -q '"productName"[[:space:]]*:[[:space:]]*"CuteMaxxer"' "$dir/resources/app/package.json" ||
+        die "$dir is not a CuteMaxxer install. Choose a dedicated folder."
+    fi
   fi
   mkdir -p "$(dirname "$dir")"
-  if [ -e "$dir.old" ]; then
-    [ -x "$dir.old/cutemaxxer" ] || [ -x "$dir.old/localmaxxer" ] || [ -z "${LMX_INSTALL_DIR:-}" ] || die "$dir.old is not a CuteMaxxer folder. Move it away, then try again."
-    rm -rf "$dir.old"
+  dir="$(cd -P "$(dirname "$dir")" && pwd)/${dir##*/}"
+  for pid in $(pgrep -u "$(id -u)" -x cutemaxxer || true); do
+    [ "$(readlink "/proc/$pid/exe" 2>/dev/null || true)" != "$dir/cutemaxxer" ] || die "Quit CuteMaxxer before updating it."
+  done
+  swap="$(mktemp -d "$(dirname "$dir")/.cutemaxxer-install.XXXXXX")"
+  mv "$tmp/x/CuteMaxxer" "$swap/app" || die "Could not stage CuteMaxxer in $swap."
+  if [ -e "$dir" ]; then mv "$dir" "$swap/previous"; fi
+  if ! mv "$swap/app" "$dir"; then
+    [ ! -e "$swap/previous" ] || mv "$swap/previous" "$dir" || die "The previous install is still in $swap/previous."
+    die "Could not install to $dir."
   fi
-  if [ -e "$dir" ]; then mv "$dir" "$dir.old"; fi
-  mv "$tmp/x/CuteMaxxer" "$dir"
-  rm -rf "$dir.old"
+  rm -rf "$swap"
 
-  flags=""
   if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = 1 ]; then
-    prof=/etc/apparmor.d/localmaxxer
+    prof=/etc/apparmor.d/cutemaxxer
     if [ -f "$prof" ] && grep -qF "\"$dir/cutemaxxer\"" "$prof"; then
       :
-    elif [ -z "${LMX_NO_SUDO:-}" ] && have sudo && { [ -x /usr/sbin/apparmor_parser ] || [ -x /sbin/apparmor_parser ]; } \
+    elif [ ! -e "$prof" ] && [ -z "${LMX_NO_SUDO:-}" ] && have sudo && { [ -x /usr/sbin/apparmor_parser ] || [ -x /sbin/apparmor_parser ]; } \
+      && ! printf '%s' "$dir" | grep -q '[^[:alnum:]_./ -]' \
       && say "Your Linux blocks app sandboxes unless AppArmor has a rule for the app (VS Code and Chrome use the same rule)." \
       && ask "Add that rule for CuteMaxxer now? It asks for your password once."; then
-      printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\nprofile localmaxxer "%s/cutemaxxer" flags=(unconfined) {\n  userns,\n\n  include if exists <local/localmaxxer>\n}\n' "$dir" >"$tmp/aa"
+      printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\nprofile cutemaxxer "%s/cutemaxxer" flags=(unconfined) {\n  userns,\n\n  include if exists <local/cutemaxxer>\n}\n' "$dir" >"$tmp/aa"
       if sudo install -m 644 "$tmp/aa" "$prof" && sudo apparmor_parser -r "$prof"; then
         say "Added the AppArmor rule."
       else
-        flags=" --no-sandbox"
+        warn "Could not enable the AppArmor rule. CuteMaxxer may be unable to start until it is configured."
       fi
     else
-      flags=" --no-sandbox"
-    fi
-    if [ -n "$flags" ]; then
-      warn "CuteMaxxer will run without Chromium's sandbox. Run this installer again and allow the AppArmor rule to turn it on."
+      warn "CuteMaxxer may need its own AppArmor rule to start with the sandbox enabled."
     fi
   fi
 
   mkdir -p "$bin"
-  printf '#!/bin/sh\nexec "%s/cutemaxxer"%s ${DISPLAY:+--ozone-platform=x11} "$@"\n' "$dir" "$flags" >"$bin/localmaxxer"
-  chmod 755 "$bin/localmaxxer"
-  if [ ! -e "$bin/cutemaxxer" ] && [ ! -L "$bin/cutemaxxer" ]; then
-    ln -s localmaxxer "$bin/cutemaxxer"
+  if [ -L "$bin/cutemaxxer" ] && [ "$(readlink "$bin/cutemaxxer")" = localmaxxer ]; then
+    rm "$bin/cutemaxxer"
   fi
+  if [ ! -e "$bin/cutemaxxer" ] && [ ! -L "$bin/cutemaxxer" ]; then ln -s "$dir/cutemaxxer" "$bin/cutemaxxer"; fi
   icons="$share/icons/hicolor/256x256/apps"
   apps="$share/applications"
   mkdir -p "$icons" "$apps"
-  cp "$dir/resources/app/assets/icon.png" "$icons/localmaxxer.png"
-  cat >"$apps/localmaxxer.desktop" <<EOF
+  install -m 644 "$dir/resources/app/assets/icon.png" "$tmp/cutemaxxer.png"
+  rm -f "$icons/cutemaxxer.png" "$apps/cutemaxxer.desktop"
+  mv "$tmp/cutemaxxer.png" "$icons/cutemaxxer.png"
+  desktop_exec="$(printf '%s' "$dir/cutemaxxer" | sed -e 's/\\/\\\\\\\\/g' -e 's/["`$]/\\\\&/g' -e 's/%/%%/g')"
+  cat >"$apps/cutemaxxer.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=CuteMaxxer
 GenericName=Local AI
 Comment=Fast local AI for 8 GB GPUs
-Exec="$bin/localmaxxer" %U
-Icon=$icons/localmaxxer.png
+Exec="$desktop_exec" %U
+Icon=cutemaxxer
 Terminal=false
 Categories=Development;Utility;
 StartupWMClass=CuteMaxxer
@@ -171,9 +177,9 @@ EOF
   desk="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
   [ -n "$desk" ] || desk="$HOME/Desktop"
   if [ -d "$desk" ] && [ "$desk" != "$HOME" ]; then
-    cp "$apps/localmaxxer.desktop" "$desk/localmaxxer.desktop"
-    chmod 755 "$desk/localmaxxer.desktop"
-    have gio && gio set "$desk/localmaxxer.desktop" metadata::trusted true >/dev/null 2>&1 || true
+    rm -f "$desk/cutemaxxer.desktop"
+    install -m 755 "$apps/cutemaxxer.desktop" "$desk/cutemaxxer.desktop"
+    have gio && gio set "$desk/cutemaxxer.desktop" metadata::trusted true >/dev/null 2>&1 || true
   fi
   say "Added CuteMaxxer to the app menu and the desktop."
 
@@ -191,7 +197,7 @@ EOF
   echo
   if [ -z "${LMX_NO_LAUNCH:-}" ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
     say "Opening CuteMaxxer..."
-    (cd "$HOME" && nohup "$bin/localmaxxer" >/dev/null 2>&1 &)
+    (cd "$HOME" && nohup "$dir/cutemaxxer" ${DISPLAY:+--ozone-platform=x11} >/dev/null 2>&1 &)
   fi
 }
 
@@ -212,6 +218,7 @@ install_macos() {
     say "Downloading the latest release..."
     fetch "$BASE/$asset" "$pkg" || die "Could not download CuteMaxxer. Check your connection, then try again."
     fetch "$BASE/$asset.sha256" "$tmp/sum" || die "Could not download the checksum. Nothing was installed."
+    [ -s "$tmp/sum" ] || die "Missing checksum. Nothing was installed."
   fi
   if [ -f "$tmp/sum" ]; then
     [ "$(sha256_of "$pkg")" = "$(cut -d' ' -f1 "$tmp/sum")" ] || die "The download does not match its SHA-256 checksum. Nothing was installed."
@@ -219,26 +226,31 @@ install_macos() {
   fi
   mkdir -p "$tmp/vol"
   hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/vol" "$pkg" || die "The download could not be opened."
-  ours() { [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null)" = org.localmaxxer.app ]; }
+  ours() {
+    [ ! -L "$1" ] && [ -x "$1/Contents/MacOS/CuteMaxxer" ] || return 1
+    case "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null)" in
+      io.github.iamk4t.cutemaxxer|org.localmaxxer.app) return 0 ;;
+    esac
+    return 1
+  }
   ours "$tmp/vol/CuteMaxxer.app" || die "The download does not look like CuteMaxxer."
+  codesign --verify --deep --strict "$tmp/vol/CuteMaxxer.app" || die "The app's signature did not verify."
   dest="${LMX_INSTALL_DIR:-/Applications/CuteMaxxer.app}"
   if [ -z "${LMX_INSTALL_DIR:-}" ] && [ ! -w /Applications ]; then dest="$HOME/Applications/CuteMaxxer.app"; fi
+  case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
+  case "${dest##*/}" in *.app) ;; *) die "Pick a destination ending in .app with LMX_INSTALL_DIR." ;; esac
   mkdir -p "$(dirname "$dest")"
-  if [ -e "$dest" ] && ! ours "$dest"; then die "$dest already exists and is not CuteMaxxer. Move it away, then try again."; fi
-  previous="$dest"
-  if [ -z "${LMX_INSTALL_DIR:-}" ] && [ ! -e "$dest" ] && ours "$(dirname "$dest")/LocalMaxxer.app"; then
-    previous="$(dirname "$dest")/LocalMaxxer.app"
-  fi
+  if { [ -e "$dest" ] || [ -L "$dest" ]; } && ! ours "$dest"; then die "$dest already exists and is not CuteMaxxer. Choose a different folder."; fi
   say "Installing..."
-  ditto "$tmp/vol/CuteMaxxer.app" "$tmp/CuteMaxxer.app"
-  if pgrep -f "$previous/Contents/" >/dev/null 2>&1; then
-    say "Closing the running CuteMaxxer..."
-    pkill -f "$previous/Contents/" 2>/dev/null || true
-    sleep 2
-    pkill -9 -f "$previous/Contents/" 2>/dev/null || true
+  if [ -e "$dest" ] && pgrep -u "$(id -u)" -x CuteMaxxer >/dev/null 2>&1; then die "Quit CuteMaxxer before updating it."; fi
+  swap="$(mktemp -d "$(dirname "$dest")/.cutemaxxer-install.XXXXXX")"
+  ditto "$tmp/vol/CuteMaxxer.app" "$swap/CuteMaxxer.app" || die "Could not stage CuteMaxxer in $swap."
+  if [ -e "$dest" ]; then mv "$dest" "$swap/previous.app"; fi
+  if ! mv "$swap/CuteMaxxer.app" "$dest"; then
+    [ ! -e "$swap/previous.app" ] || mv "$swap/previous.app" "$dest" || die "The previous install is still in $swap/previous.app."
+    die "Could not write to $(dirname "$dest")."
   fi
-  if [ -e "$previous" ]; then mv "$previous" "$tmp/old.app"; fi
-  mv "$tmp/CuteMaxxer.app" "$dest" || { [ -e "$tmp/old.app" ] && mv "$tmp/old.app" "$previous"; die "Could not write to $(dirname "$dest")."; }
+  rm -rf "$swap"
   echo
   printf '  \033[32mInstalled to %s\033[0m\n' "$dest"
   say "Uninstall any time with: bash \"$dest/Contents/Resources/uninstall.sh\""
@@ -315,7 +327,9 @@ elif [ "$PAYLOAD_BYTES" -gt 0 ] && [ -z "${LMX_FROM_SOURCE:-}" ]; then
   [ "$(sha256_of "$pkg")" = "$PAYLOAD_SHA256" ] || die "This installer file is damaged or incomplete. Download it again."
   self_pkg=1
 elif [ -z "${LMX_FROM_SOURCE:-}" ] && say "Downloading the latest release..." && fetch "$BASE/$asset" "$pkg" 2>/dev/null; then
-  if fetch "$BASE/$asset.sha256" "$tmp/sum" 2>/dev/null; then want="$(cut -d' ' -f1 "$tmp/sum")"; fi
+  fetch "$BASE/$asset.sha256" "$tmp/sum" || die "Could not download the checksum. Nothing was installed."
+  want="$(cut -d' ' -f1 "$tmp/sum")"
+  [ -n "$want" ] || die "Missing checksum. Nothing was installed."
 else
   if [ -z "${LMX_FROM_SOURCE:-}" ]; then say "There is no ready-made build for this computer yet, so it will be built from source."; fi
   build_from_source

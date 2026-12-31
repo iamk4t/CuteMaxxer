@@ -13,7 +13,7 @@ ELECTRON_ZIP="electron-v$ELECTRON_VERSION-darwin-$CHIP.zip"
 MOLTENVK_VERSION=1.4.2
 MOLTENVK_TAR=MoltenVK-macos.tar
 MOLTENVK_SHA256=f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
-APP_ID=org.localmaxxer.app
+APP_ID=io.github.iamk4t.cutemaxxer
 NAME="CuteMaxxer-macos-$CHIP.dmg"
 SIGN="${LMX_SIGN_ID:--}"
 keychain=""
@@ -127,7 +127,7 @@ fi
 sign() { codesign --force --timestamp=none ${keychain:+--keychain "$keychain"} --sign "$SIGN" "$@" 2>"$work/sign.log" || { cat "$work/sign.log" >&2; echo "Could not sign $*" >&2; exit 1; }; }
 sign --identifier "$APP_ID.moltenvk" "$res/engine/libMoltenVK.dylib"
 sign --identifier "$APP_ID.engine" "$res/engine/lmx-engine"
-find "$in/Frameworks" -type f \( -name '*.dylib' -o -name '*.so' -o -name chrome_crashpad_handler -o -name ShipIt \) -print0 | while IFS= read -r -d '' f; do sign "$f"; done
+find "$in/Frameworks" -type f \( -name '*.dylib' -o -name '*.so' -o -name app_shim_loader -o -name chrome_crashpad_handler -o -name ShipIt \) -print0 | while IFS= read -r -d '' f; do sign "$f"; done
 for f in "$in/Frameworks/"*.framework; do sign "$f"; done
 for f in "$in/Frameworks/"*.app; do sign "$f"; done
 sign "$bundle"

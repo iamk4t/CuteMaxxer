@@ -4,7 +4,7 @@
 
 CuteMaxxer is a pink fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer). Keep the LocalMaxxer workflows and choose what powers them: a built-in model, a model you run yourself, or a provider you already use in OpenCode.
 
-**[Explore all features →](FEATURES.md)** · [Windows installer](#install-on-windows) · [Use OpenCode models](#use-your-opencode-models) · [Connect a custom server](#connect-a-custom-model-server) · [Build from source](#build-from-source)
+**[Explore all features](FEATURES.md)** | [Install](#install) | [Use OpenCode models](#use-your-opencode-models) | [Connect a custom server](#connect-a-custom-model-server) | [Build from source](#build-from-source) | [Install with an agent](#install-with-an-agent)
 
 ## What you can do
 
@@ -15,7 +15,7 @@ CuteMaxxer is a pink fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalM
 | **PC Maxxer (Text and Voice)** | On Windows, use a supported tool-capable model to interact with desktop apps by typing or speaking. |
 | **Scripted video** | A supported chat model can write a canvas animation that CuteMaxxer renders to a silent MP4 on your machine. |
 | **Local image and video generation** | The built-in diffusion engine generates images and video locally, independently of your selected chat model. |
-| **Voice typing and narration** | Dictate a prompt or listen to a reply using CuteMaxxer’s local speech tools. |
+| **Voice typing and narration** | Dictate a prompt or listen to a reply using CuteMaxxer's local speech tools. |
 
 Use the built-in model library, connect **Ollama, LM Studio, llama.cpp, vLLM**, or another OpenAI-compatible server, or use the models from your **OpenCode V2** providers. The app shows which external models support **Tools** and **Vision**.
 
@@ -33,9 +33,33 @@ The selected provider receives the relevant conversation, attached images, and r
 
 **Can't connect?** Check `opencode service status` and, if needed, run `opencode service start`. Use an up-to-date OpenCode V2 for the session and tool connection APIs. If the catalog is empty, connect a provider in OpenCode and refresh the list in CuteMaxxer.
 
-## Install on Windows
+## Install
 
-Download **`CuteMaxxer-Win64-Setup.exe`** from [CuteMaxxer releases](https://github.com/iamk4t/CuteMaxxer/releases) for 64-bit Windows 10 or 11. Choose an install folder and click **Install**. The default per-user installation does not require administrator rights. You can uninstall from Windows Settings → Apps; your chats, settings, and models are kept. A portable ZIP is also available on the release.
+Get the packages and SHA-256 files from [CuteMaxxer releases](https://github.com/iamk4t/CuteMaxxer/releases).
+
+| Platform | Download and install |
+|---|---|
+| Windows 10 or 11 (64-bit) | Run `CuteMaxxer-Win64-Setup.exe` and choose an install folder. The default does not require administrator rights. A portable ZIP is also available. |
+| Linux x64 | Run `sh CuteMaxxer-linux-x64.run` in the folder where you downloaded it, or extract `CuteMaxxer-linux-x64.tar.gz` and run `cutemaxxer`. Requires AVX2, glibc 2.35 or later, and Vulkan drivers for GPU inference. |
+| macOS 13 or later | Open `CuteMaxxer-macos-arm64.dmg` for Apple Silicon or `CuteMaxxer-macos-x64.dmg` for Intel and drag CuteMaxxer to Applications. Ad-hoc-signed builds are not notarized; macOS may require you to approve CuteMaxxer in System Settings → Privacy & Security. |
+
+### Terminal install
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/iamk4t/CuteMaxxer/HEAD/install.ps1 | iex
+```
+
+Linux and macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/iamk4t/CuteMaxxer/HEAD/install.sh | sh
+```
+
+### Uninstall
+
+On Windows, use Settings → Apps. On Linux, run `sh "${XDG_DATA_HOME:-$HOME/.local/share}/CuteMaxxer/app/uninstall.sh"` (use your own path if you changed the install folder). On macOS, move **CuteMaxxer.app** to the Trash. These uninstall methods keep your chats, settings, and models.
 
 Check the release notes for the features included in that installer. To use the version documented on this branch before a new installer is published, [build from source](#build-from-source).
 

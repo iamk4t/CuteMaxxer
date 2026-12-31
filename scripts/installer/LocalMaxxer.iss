@@ -72,6 +72,13 @@ Filename: "{win}\explorer.exe"; Parameters: """{app}\CuteMaxxer.exe"""; Descript
 Filename: "{win}\explorer.exe"; Parameters: """{app}\CuteMaxxer.exe"""; Flags: nowait; Check: IsUpdate
 
 [Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if FileExists(ExpandConstant('{app}\LocalMaxxer.exe')) then
+    Result := 'This folder contains LocalMaxxer. Please choose a different folder for CuteMaxxer.';
+end;
+
 function IsUpdate: Boolean;
 begin
   Result := ExpandConstant('{param:UPDATE|0}') = '1';

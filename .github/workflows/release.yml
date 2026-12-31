@@ -51,6 +51,27 @@ jobs:
       - name: Build and package
         shell: pwsh
         run: ./scripts/package-windows.ps1
+      - name: Verify the PowerShell installer
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'CuteMaxxer install test'
+          $env:LMX_INSTALL_DIR = Join-Path $root 'CuteMaxxer'
+          $env:LMX_SHORTCUT_DIR = Join-Path $root 'Shortcuts'
+          $env:LMX_SETUP = (Resolve-Path release/CuteMaxxer-Win64-Setup.exe).Path
+          $env:LMX_NO_LAUNCH = '1'
+          $upstream = Join-Path $root 'LocalMaxxer'
+          New-Item -ItemType Directory -Path $upstream -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $upstream 'LocalMaxxer.exe') -Value 'test'
+          $p = Start-Process -FilePath $env:LMX_SETUP -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$upstream`"") -PassThru -Wait
+          if ($p.ExitCode -eq 0 -or (Test-Path -LiteralPath (Join-Path $upstream 'CuteMaxxer.exe'))) { throw 'Setup accepted the upstream install folder' }
+          ./install.ps1
+          if (-not (Test-Path -LiteralPath (Join-Path $env:LMX_INSTALL_DIR 'CuteMaxxer.exe'))) { throw 'No installed app' }
+          if (-not (Test-Path -LiteralPath (Join-Path $env:LMX_SHORTCUT_DIR 'CuteMaxxer.lnk'))) { throw 'No shortcut' }
+          $uninstaller = Join-Path $env:LMX_INSTALL_DIR 'unins000.exe'
+          $p = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $env:LMX_INSTALL_DIR 'CuteMaxxer.exe'))) { throw 'Uninstall failed' }
+          if ((Get-Content -LiteralPath (Join-Path $upstream 'LocalMaxxer.exe') -Raw).Trim() -ne 'test') { throw 'Upstream app changed' }
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,10 +82,17 @@ jobs:
             release/CuteMaxxer-windows-x64.zip release/CuteMaxxer-windows-x64.zip.sha256 --clobber
 
   linux-x64:
-    if: ${{ !inputs.windows_only }}
+    if: >-
+      !inputs.windows_only && (github.event_name != 'release' ||
+      !contains(github.event.release.assets.*.name, 'CuteMaxxer-linux-x64.tar.gz') ||
+      !contains(github.event.release.assets.*.name, 'CuteMaxxer-linux-x64.tar.gz.sha256') ||
+      !contains(github.event.release.assets.*.name, 'CuteMaxxer-linux-x64.run') ||
+      !contains(github.event.release.assets.*.name, 'CuteMaxxer-linux-x64.run.sha256'))
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
       - name: glslang
         run: |
           curl -fsSL -o /tmp/glslang.tgz "https://github.com/KhronosGroup/glslang/releases/download/$GLSLANG/glslang-$GLSLANG-linux-x86_64-release.tar.gz"
@@ -73,24 +101,52 @@ jobs:
           echo "LMX_GLSLANG=/tmp/glslang/bin/glslang" >> "$GITHUB_ENV"
       - name: Build and package
         run: bash scripts/package-linux.sh
+      - name: Verify Linux installs
+        run: |
+          (cd release && sha256sum -c ./*.sha256)
+          export HOME="$RUNNER_TEMP/CuteMaxxer Linux Test"
+          export XDG_DATA_HOME="$HOME/share" LMX_NO_LAUNCH=1 LMX_NO_SUDO=1
+          export LMX_BASE_URL="file://$PWD/release"
+          mkdir -p "$XDG_DATA_HOME/LocalMaxxer/app" "$HOME/.local/bin"
+          printf 'upstream\n' > "$XDG_DATA_HOME/LocalMaxxer/app/localmaxxer"
+          printf 'upstream\n' > "$HOME/.local/bin/localmaxxer"
+          sh ./install.sh
+          test -x "$XDG_DATA_HOME/CuteMaxxer/app/cutemaxxer"
+          test -L "$HOME/.local/bin/cutemaxxer"
+          sh "$XDG_DATA_HOME/CuteMaxxer/app/uninstall.sh"
+          test ! -e "$XDG_DATA_HOME/CuteMaxxer/app"
+          test ! -L "$HOME/.local/bin/cutemaxxer"
+          sh release/CuteMaxxer-linux-x64.run
+          test -x "$XDG_DATA_HOME/CuteMaxxer/app/cutemaxxer"
+          test "$(cat "$HOME/.local/bin/localmaxxer")" = upstream
+          test "$(cat "$XDG_DATA_HOME/LocalMaxxer/app/localmaxxer")" = upstream
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" release/CuteMaxxer-linux-x64.tar.gz release/CuteMaxxer-linux-x64.tar.gz.sha256 release/CuteMaxxer-linux-x64.run --clobber
+        run: gh release upload "$TAG" release/CuteMaxxer-linux-x64.tar.gz release/CuteMaxxer-linux-x64.tar.gz.sha256 release/CuteMaxxer-linux-x64.run release/CuteMaxxer-linux-x64.run.sha256 --clobber
 
   macos:
-    if: ${{ !inputs.windows_only }}
-    runs-on: macos-15
+    if: >-
+      !inputs.windows_only && (github.event_name != 'release' ||
+      !contains(github.event.release.assets.*.name, 'CuteMaxxer-macos-arm64.dmg') ||
+      !contains(github.event.release.assets.*.name, 'CuteMaxxer-macos-arm64.dmg.sha256') ||
+      !contains(github.event.release.assets.*.name, 'CuteMaxxer-macos-x64.dmg') ||
+      !contains(github.event.release.assets.*.name, 'CuteMaxxer-macos-x64.dmg.sha256'))
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - chip: arm64
             target: aarch64-apple-darwin
+            runner: macos-15
           - chip: x64
             target: x86_64-apple-darwin
+            runner: macos-15-intel
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
       - name: Rust target
         run: rustup target add ${{ matrix.target }}
       - name: glslang
@@ -99,21 +155,40 @@ jobs:
           echo "4f8c05f2888a73ed0b7b274bc524af9130e09ae94b43c0f3f9ed83cfae852834  /tmp/glslang.tgz" | shasum -a 256 -c -
           mkdir -p /tmp/glslang && tar -xzf /tmp/glslang.tgz -C /tmp/glslang
           echo "LMX_GLSLANG=/tmp/glslang/bin/glslang" >> "$GITHUB_ENV"
-      - name: Signing certificate
-        env:
-          P12: ${{ secrets.MAC_SIGN_P12 }}
-          PASSWORD: ${{ secrets.MAC_SIGN_PASSWORD }}
-        run: |
-          if [ -z "$P12" ] || [ -z "$PASSWORD" ]; then
-            echo "::error::Add the secrets MAC_SIGN_P12 and MAC_SIGN_PASSWORD under Settings, Secrets and variables, Actions. Then run this job again."
-            exit 1
-          fi
-          printf '%s' "$P12" | base64 -D > "$RUNNER_TEMP/sign.p12"
       - name: Build and package
         env:
+          P12: ${{ secrets.MAC_SIGN_P12 }}
           LMX_SIGN_PASSWORD: ${{ secrets.MAC_SIGN_PASSWORD }}
           LMX_CHIP: ${{ matrix.chip }}
-        run: LMX_SIGN_P12="$RUNNER_TEMP/sign.p12" bash scripts/package-macos.sh
+        run: |
+          if [ -n "$LMX_SIGN_PASSWORD" ] && [ -z "$P12" ]; then
+            echo "::error::A macOS signing password is configured but its certificate is missing."
+            exit 1
+          fi
+          if [ -n "$P12" ]; then
+            export LMX_SIGN_P12="$RUNNER_TEMP/sign.p12"
+            (umask 077; printf '%s' "$P12" | base64 -D > "$LMX_SIGN_P12")
+            trap 'rm -f "$LMX_SIGN_P12"' EXIT
+          fi
+          unset P12
+          bash scripts/package-macos.sh
+      - name: Verify the disk image and shell installer
+        env:
+          LMX_CHIP: ${{ matrix.chip }}
+        run: |
+          (cd release && shasum -a 256 -c "CuteMaxxer-macos-$LMX_CHIP.dmg.sha256")
+          hdiutil verify "release/CuteMaxxer-macos-$LMX_CHIP.dmg"
+          export LMX_INSTALL_DIR="$RUNNER_TEMP/CuteMaxxer macOS Test/CuteMaxxer.app"
+          export LMX_BASE_URL="file://$PWD/release" LMX_NO_LAUNCH=1
+          upstream="${LMX_INSTALL_DIR%/*}/LocalMaxxer.app"
+          mkdir -p "$upstream/Contents/MacOS"
+          printf 'upstream\n' > "$upstream/Contents/MacOS/LocalMaxxer"
+          sh ./install.sh
+          codesign --verify --deep --strict "$LMX_INSTALL_DIR"
+          "$LMX_INSTALL_DIR/Contents/Resources/engine/lmx-engine" simulate 6.8 16 272 45 13 >/dev/null
+          sh "$LMX_INSTALL_DIR/Contents/Resources/uninstall.sh"
+          test ! -e "$LMX_INSTALL_DIR"
+          test "$(cat "$upstream/Contents/MacOS/LocalMaxxer")" = upstream
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,14 +1,14 @@
 {
   "name": "localmaxxer",
   "productName": "CuteMaxxer",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "updateRepo": "",
   "private": true,
   "description": "Fast local Mixture-of-Experts AI for everyday GPUs",
   "author": "LocalMaxxer contributors",
   "license": "MIT",
   "main": "dist/main/main.js",
-  "desktopName": "localmaxxer.desktop",
+  "desktopName": "cutemaxxer.desktop",
   "scripts": {
     "build": "tsc -p tsconfig.main.json && tsc -p tsconfig.renderer.json && esbuild @opencode/client/service --bundle --platform=node --format=cjs --outfile=dist/main/opencode-service.cjs",
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit"
