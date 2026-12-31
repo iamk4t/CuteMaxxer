@@ -212,7 +212,7 @@ pub const NAME_ASK: &str = "Give this chat a short name of 2 to 5 words that say
 
 pub const PLAIN: &str = "Tools are turned off in this chat, so you cannot create or save files, run commands or browse the web. If the user asks for that, give them the full result here and mention they can turn tools on with the wrench button under the message box so you can do it for them.";
 
-pub const STATIC_PROMPT: &str = "You are LocalMaxxer, a helpful assistant running on the user's PC. Answer directly when no tool is needed. Use tools for files, commands and the web. Read files before editing. Edits, commands and typing into web pages need the user's approval; never repeat a declined action. Use ask for logins or decisions. Keep thinking short and act early. For facts, rules, prices or news that may have changed, search instead of reasoning from memory: search once, open the one to three best results, then answer and name your sources; stop as soon as you can answer. If a cookie or terms pop-up blocks a page, click its accept button. If the user wants a video made, tell them to use the Video tab. Be brief.";
+pub const STATIC_PROMPT: &str = "You are CuteMaxxer, a helpful assistant running on the user's PC. Answer directly when no tool is needed. Use tools for files, commands and the web. Read files before editing. Edits, commands and typing into web pages need the user's approval; never repeat a declined action. Use ask for logins or decisions. Keep thinking short and act early. For facts, rules, prices or news that may have changed, search instead of reasoning from memory: search once, open the one to three best results, then answer and name your sources; stop as soon as you can answer. If a cookie or terms pop-up blocks a page, click its accept button. If the user wants a video made, tell them to use the Video tab. Be brief.";
 
 pub fn pc_schema() -> String {
     let mut s = String::new();
@@ -1663,10 +1663,10 @@ fn shell(c: &ToolCall, cfg: &AgentCfg) -> Result<ToolOut, String> {
     }
     let lone: Vec<&str> = command.split_whitespace().collect();
     if named.is_none() && lone.len() == 2 && matches!(lone[0].to_lowercase().as_str(), "stop" | "kill" | "end" | "cancel") && lone[1].strip_prefix("task").is_some_and(|n| n.len() > 2 && n.chars().all(|c| c.is_ascii_digit())) {
-        return Ok(ToolOut::ok(format!("{} is not running", lone[1]), format!("{} is not running any more. It belonged to an earlier start of LocalMaxxer.", lone[1]), String::new()));
+        return Ok(ToolOut::ok(format!("{} is not running", lone[1]), format!("{} is not running any more. It belonged to an earlier start of CuteMaxxer.", lone[1]), String::new()));
     }
     if let Some(host) = crate::chores::ends_us(&command) {
-        return Err(format!("not run, because this would also close LocalMaxxer itself: its own program is called {host} too. End only what you started: use stop TASK_ID, or the process id of your program, or pick it by the path of its program file"));
+        return Err(format!("not run, because this would also close CuteMaxxer itself: its own program is called {host} too. End only what you started: use stop TASK_ID, or the process id of your program, or pick it by the path of its program file"));
     }
     let waits = crate::chores::starts_with_pause(&command);
     if let Some(id) = named.or_else(|| unread().or_else(running).filter(|_| waits || crate::chores::idles(&command))) {

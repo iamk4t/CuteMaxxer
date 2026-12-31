@@ -87,7 +87,7 @@ pub fn known(kind: &str) -> bool {
 impl Form {
     pub fn read(g: &Gguf) -> Result<Form, String> {
         let kind = g.str("clip.vision.projector_type").or(g.str("clip.projector_type")).unwrap_or("").to_string();
-        let new = || format!("LocalMaxxer cannot read the vision file of this model yet ({}).", if kind.is_empty() { "unknown design" } else { &kind });
+        let new = || format!("CuteMaxxer cannot read the vision file of this model yet ({}).", if kind.is_empty() { "unknown design" } else { &kind });
         let info = |n: &str| g.tensors.iter().find(|t| t.name == n);
         let num = |k: &str| g.u64(&format!("clip.vision.{k}")).map(|v| v as usize);
         let flag = |k: &str| matches!(g.get(&format!("clip.{k}")).or(g.get(&format!("clip.vision.{k}"))), Some(Value::Bool(true)));

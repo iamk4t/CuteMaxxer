@@ -114,7 +114,7 @@ function titlebar(): HTMLElement {
   void send({ type: 'hello' });
   pcBtn.append(pcIc);
   const mark = h('span', { class: 'brand-mark' }, logo(20));
-  const word = h('span', { class: 'brand-name' }, 'Local', h('b', null, 'Maxxer'));
+  const word = h('span', { class: 'brand-name' }, 'Cute', h('b', null, 'Maxxer'));
   return h('header', { class: 'titlebar' }, h('div', { class: 'brand' }, mark, word), h('div', { class: 'tb-spacer' }), pill, pcBtn, themeBtn);
 }
 document.documentElement.classList.add(`os-${window.lmx.platform === 'darwin' ? 'mac' : window.lmx.platform === 'win32' ? 'win' : 'linux'}`);

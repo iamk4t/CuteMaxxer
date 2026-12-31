@@ -584,7 +584,7 @@ fn fetch(p: &Part, dir: &Path, board: &Board) -> Result<(), String> {
 }
 
 fn work(job: &Job, board: &Board) -> Result<(), String> {
-    fs::create_dir_all(&job.dir).map_err(|e| format!("LocalMaxxer could not write to {}: {e}", job.dir.display()))?;
+    fs::create_dir_all(&job.dir).map_err(|e| format!("CuteMaxxer could not write to {}: {e}", job.dir.display()))?;
     let list = job.dir.join("manifest.json");
     let known: Vec<(String, u64, String)> = read_json(&list)
         .and_then(|j| Some(j.get("files")?.as_arr()?.iter().filter_map(|f| Some((f.str_of("file")?.to_string(), f.num_of("bytes")? as u64, f.str_of("sha256")?.to_string()))).collect()))

@@ -248,9 +248,14 @@ mod sys {
 }
 
 #[cfg(windows)]
+fn is_maxxer_window(title: &str) -> bool {
+    matches!(title, "CuteMaxxer" | "LocalMaxxer")
+}
+
+#[cfg(windows)]
 mod imp {
     use super::sys::*;
-    use super::{Item, View, STOP};
+    use super::{is_maxxer_window, Item, View, STOP};
     use std::cell::Cell;
 
     pub type Key = u16;
@@ -499,7 +504,7 @@ mod imp {
             let sh = GetSystemMetrics(79);
             let sx = GetSystemMetrics(76);
             let sy = GetSystemMetrics(77);
-            let wins: Vec<String> = windows().into_iter().filter(|w| w.0 != fg && w.1 != "LocalMaxxer").map(|w| w.1).take(12).collect();
+            let wins: Vec<String> = windows().into_iter().filter(|w| w.0 != fg && !is_maxxer_window(&w.1)).map(|w| w.1).take(12).collect();
             let mut items: Vec<Item> = Vec::new();
             if fg != 0 {
                 let from_handle: extern "system" fn(*mut c_void, isize, *mut *mut c_void) -> i32 = std::mem::transmute(slot(u, 6));
@@ -832,7 +837,7 @@ mod imp {
 
     fn find_window(title: &str) -> Result<(isize, String), String> {
         let want = title.trim().trim_matches('"').to_lowercase();
-        let all: Vec<(isize, String)> = windows().into_iter().filter(|w| w.1 != "LocalMaxxer").collect();
+        let all: Vec<(isize, String)> = windows().into_iter().filter(|w| !is_maxxer_window(&w.1)).collect();
         let tight = |t: &str| t.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
         let short = tight(&want);
         if short.is_empty() {
@@ -844,7 +849,7 @@ mod imp {
 
     pub fn close(title: &str) -> Result<(String, bool), String> {
         let (h, name) = if title.is_empty() { front() } else { find_window(title)? };
-        if h == 0 || name.trim().is_empty() || name == "LocalMaxxer" {
+        if h == 0 || name.trim().is_empty() || is_maxxer_window(&name) {
             return Err("say which window to close, by part of its title".into());
         }
         raise(h);
@@ -1536,7 +1541,7 @@ fn all_windows() -> Vec<(isize, String)> {
 
 #[cfg(windows)]
 fn raise_new(before: &[(isize, String)]) -> bool {
-    match imp::windows().into_iter().find(|w| w.1 != "LocalMaxxer" && !before.contains(w)) {
+    match imp::windows().into_iter().find(|w| !is_maxxer_window(&w.1) && !before.contains(w)) {
         Some(w) => {
             imp::raise(w.0);
             std::thread::sleep(Duration::from_millis(200));

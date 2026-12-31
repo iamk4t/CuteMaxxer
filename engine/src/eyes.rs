@@ -427,7 +427,7 @@ pub(crate) fn look_of(hd: usize) -> Result<(&'static str, &'static [u8]), String
         72 => ("ix_see72", gpu::IX_SEE72),
         96 => ("ix_see96", gpu::IX_SEE96),
         128 => ("ix_see128", gpu::IX_SEE128),
-        _ => return Err(format!("this vision file has heads of {hd}, which is new to LocalMaxxer")),
+        _ => return Err(format!("this vision file has heads of {hd}, which is new to CuteMaxxer")),
     })
 }
 
@@ -459,7 +459,7 @@ fn special(t: &GT, gi: usize, rgb: &[u8], w: usize, h: usize) -> Result<Sight, S
         return see_nine(t, gi, rgb, w, h);
     }
     if t.info("v.position_embd.weight").is_err() || t.info("v.blk.0.attn_qkv.weight").is_err() {
-        return Err("LocalMaxxer cannot read the vision file of this model yet".into());
+        return Err("CuteMaxxer cannot read the vision file of this model yet".into());
     }
     let layers = number(t, "block_count").ok_or("this vision file has no layers")?;
     let dim = number(t, "embedding_length").ok_or("this vision file has no width")?;

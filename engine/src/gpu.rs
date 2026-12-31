@@ -259,7 +259,7 @@ impl Gpu {
             None => 0,
         };
         if strange && pin == 0 && !cfg!(target_os = "macos") && std::env::var("LMX_STRANGE").is_err() {
-            return Err("The driver of this graphics card is too old for LocalMaxxer. Update it, then try again.".into());
+            return Err("The driver of this graphics card is too old for CuteMaxxer. Update it, then try again.".into());
         }
         f12 = f12.subgroup_broadcast_dynamic_id(wave > 0);
         let relays = cfg!(target_os = "macos") && !deep;
