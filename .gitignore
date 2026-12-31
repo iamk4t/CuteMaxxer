@@ -10,3 +10,14 @@ app/ui/js/
 engine/vendor/
 engine/.cargo/
 models/
+
+# Local agent instructions, profiles, and credentials
+/AGENTS.md
+/_AiFiles/
+UserProfile/
+external-models.json
+.env
+.env.*
+*.key
+*.p12
+*.pfx
