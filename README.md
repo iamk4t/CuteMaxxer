@@ -2,9 +2,22 @@
 
 ![CuteMaxxer — Local AI in Bubblegum Rose](assets/social/cutemaxxer-preview.png)
 
-CuteMaxxer is a pink fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer). Use models from OpenCode or connect Ollama, LM Studio, llama.cpp, vLLM, and other OpenAI-compatible servers for streaming chat, MaxxBot, vision, PC Maxxer, and scripted video.
+CuteMaxxer is a pink fork of [LocalMaxxer](https://github.com/LocalMaxxer/LocalMaxxer). Keep the LocalMaxxer workflows and choose what powers them: a built-in model, a model you run yourself, or a provider you already use in OpenCode.
 
-**[Explore all features →](FEATURES.md)** · [Windows installer](#install-on-windows) · [Use OpenCode models](#use-your-opencode-models) · [Build from source](#build-from-source) · [Install with an agent](#install-with-an-agent) · [Connect an API server](#external-models-fork-preview)
+**[Explore all features →](FEATURES.md)** · [Windows installer](#install-on-windows) · [Use OpenCode models](#use-your-opencode-models) · [Connect a custom server](#connect-a-custom-model-server) · [Build from source](#build-from-source)
+
+## What you can do
+
+| Workflow | How it works |
+|---|---|
+| **Streaming chat and vision** | Switch models in chat. Attach images with a vision-capable model. |
+| **MaxxBot and workspace tools** | Run bots for one-off or scheduled tasks. Tool-capable models can read, create, and edit files, search a workspace or the web, and run commands. Choose **Ask first** or **Bypass permissions**. |
+| **PC Maxxer (Text and Voice)** | On Windows, use a supported tool-capable model to interact with desktop apps by typing or speaking. |
+| **Scripted video** | A supported chat model can write a canvas animation that CuteMaxxer renders to a silent MP4 on your machine. |
+| **Local image and video generation** | The built-in diffusion engine generates images and video locally, independently of your selected chat model. |
+| **Voice typing and narration** | Dictate a prompt or listen to a reply using CuteMaxxer’s local speech tools. |
+
+Use the built-in model library, connect **Ollama, LM Studio, llama.cpp, vLLM**, or another OpenAI-compatible server, or use the models from your **OpenCode V2** providers. The app shows which external models support **Tools** and **Vision**.
 
 ## Use your OpenCode models
 
@@ -23,6 +36,8 @@ The selected provider receives the relevant conversation, attached images, and r
 ## Install on Windows
 
 Download **`CuteMaxxer-Win64-Setup.exe`** from [CuteMaxxer releases](https://github.com/iamk4t/CuteMaxxer/releases) for 64-bit Windows 10 or 11. Choose an install folder and click **Install**. The default per-user installation does not require administrator rights. You can uninstall from Windows Settings → Apps; your chats, settings, and models are kept. A portable ZIP is also available on the release.
+
+Check the release notes for the features included in that installer. To use the version documented on this branch before a new installer is published, [build from source](#build-from-source).
 
 ## Build from source
 
@@ -45,15 +60,17 @@ Open the build in `release/`. On Windows, pass `-NoInstaller` to build just the 
 
 Paste this into your coding agent:
 
-> Build and launch CuteMaxxer from https://github.com/iamk4t/CuteMaxxer using the README for my platform. Check prerequisites first. Reuse my existing profile and model paths if set; otherwise launch with a separate `LMX_PROFILE`. Help me connect my server under **Models → Local / API** and verify it shows **Online**. Preserve any existing `external-models.json`.
+> Build and launch CuteMaxxer from https://github.com/iamk4t/CuteMaxxer using the README for my platform. Check prerequisites first. Reuse my existing profile and model paths if set; otherwise launch with a separate `LMX_PROFILE`. Help me choose a built-in model, connect OpenCode, or add my custom server under **Models → Local / API**. Verify that the selected model works in chat. Preserve any existing `external-models.json`.
 
-## External models (fork preview)
+<a id="external-models-fork-preview"></a>
+
+## Connect a custom model server
 
 1. Start your model server and open **Models → Local / API** in CuteMaxxer, or choose **Add server** from the chat model picker.
 2. Click **Scan local ports** to find a running server, or **Add server** to pick a preset or enter a URL such as `http://127.0.0.1:11434/v1`.
 3. Click **Test**, select a model, and click **Save server**. It appears in the chat and MaxxBot model pickers without restarting.
 
-Use **Tools** for workspace and web actions. In chat and PC Maxxer (Text), the toolbar permissions menu lets you choose **Ask first** or **Bypass permissions (YOLO mode)**. Bypass skips tool approvals; PC Maxxer (Voice) uses Bypass. PC Maxxer requires a loopback server and streaming tool calls. Enable **Vision** only if the server accepts image inputs.
+Use **Tools** for workspace and web actions, **Vision** if the server accepts image inputs, and **Scripted Video** to render animations locally. For custom servers, **PC Maxxer** requires a loopback address and streaming tool calls. In chat and PC Maxxer (Text), choose **Ask first** or **Bypass permissions (YOLO mode)**; PC Maxxer (Voice) uses Bypass.
 
 Hosted servers require HTTPS. If a key is required, set it in an environment variable before launching and enter only the variable name in the app. A hosted server receives the chat inputs and any tool results you send it.
 

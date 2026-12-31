@@ -2,7 +2,23 @@
 
 [← Back to the quick start](README.md)
 
-This is the longer guide from the original CuteMaxxer README. It covers external model setup, followed by [upstream LocalMaxxer](#upstream-localmaxxer) screenshots, examples, benchmarks, and the FAQ. Upstream download links install LocalMaxxer; for CuteMaxxer, use the [build instructions](README.md#build-from-source).
+CuteMaxxer keeps the LocalMaxxer workflows and adds two ways to bring your own models: [OpenCode providers](#use-models-from-opencode) and [custom model servers](#external-models-fork-preview). The [upstream LocalMaxxer guide](#upstream-localmaxxer) below contains original screenshots, examples, benchmarks, and FAQs. For CuteMaxxer, use the [Windows installer](README.md#install-on-windows) or [build instructions](README.md#build-from-source).
+
+## Use models from OpenCode
+
+Start [OpenCode V2](https://opencode.ai/docs/) locally and connect your providers there. In CuteMaxxer, open **Models → Local / API → Connect OpenCode**. Choose a model labeled **via OpenCode** from the chat or MaxxBot model picker. Use **Refresh models** after connecting a provider in OpenCode.
+
+| Capability | Where to use it |
+|---|---|
+| **Streaming chat** | Select any available OpenCode chat model. |
+| **Vision** | Attach an image to a chat with a model labeled **Vision**. |
+| **MaxxBot and workspace tools** | Select a model labeled **Tools**. Pick a workspace for file and command actions. |
+| **PC Maxxer (Text or Voice)** | On Windows, select a model labeled **Tools** and open PC Maxxer. CuteMaxxer executes the desktop actions locally. |
+| **Scripted video** | In **Video**, select a model labeled **Tools** to write and render a canvas animation. The finished MP4 is generated locally. |
+
+CuteMaxxer uses your existing tool permission settings and OpenCode uses your existing provider sign-ins. PC Maxxer (Text) lets you choose **Ask first** or **Bypass permissions**; PC Maxxer (Voice) uses Bypass. Chat history, attachments, and tool results used in a request go to the selected provider. Free models can be selected when available; provider quotas and charges still apply.
+
+Built-in model downloads, native image and video generation, voice typing, and local narration still use CuteMaxxer’s local engines. Selecting a model through OpenCode does not move those engines to a provider.
 
 ## External Models (Fork Preview)
 
@@ -85,7 +101,7 @@ The preview was tested on Windows. The Linux build path uses the upstream packag
 
 ### Install With An Agent
 
-Using a coding agent (such as OpenCode, Claude Code, Codex, or Cursor)? Paste this prompt to have it build the fork, set up your profile, and configure your local model server for you:
+Using a coding agent (such as OpenCode, Claude Code, Codex, or Cursor)? Paste this prompt to have it build the fork, set up your profile, and connect your model source:
 
 ```text
 Clone and build CuteMaxxer:
@@ -96,8 +112,8 @@ Clone and build CuteMaxxer:
    - Linux: bash scripts/package-linux.sh
 4. Unpack the build from release/ into its own folder.
 5. Create a separate profile directory and set LMX_PROFILE to it.
-6. Ask me for my OpenAI-compatible model server URL(s) (or let me configure them in Models → Local / API after launch), then optionally write external-models.json inside the profile directory. Do not overwrite an existing external-models.json without asking.
-7. Launch CuteMaxxer with LMX_PROFILE set and verify that my configured endpoint shows as Online in the model picker (or check its /models URL if it stays offline).
+6. Launch CuteMaxxer with LMX_PROFILE set and help me choose a built-in model, connect OpenCode, or add an OpenAI-compatible server in Models → Local / API. Do not overwrite an existing external-models.json without asking.
+7. Verify that the selected model works in chat. If an API server stays offline, check its /models URL.
 ```
 
 ---
